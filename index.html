@@ -195,7 +195,7 @@ function call(fn, ...args) {
   const fail = (e, bad) => {
     const m = e && e.message ? e.message : String(e);
     if (m.indexOf('AUTH:') >= 0) { showLogin(m.replace(/^.*AUTH:\s*/, '')); }
-    else toast(m, true);
+    else if (fn !== 'api_statuses') toast(m, true);
     bad(e);
   };
   if (window.BOI_API) return new Promise((ok, bad) => fetch(window.BOI_API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ fn, args: [S.auth, ...args] }) })
@@ -261,6 +261,7 @@ function goReview(code) { $('#fRound').value = code; $('#fStatus').value = 'ร�
 async function loadQueue() {
   const f = { code: $('#fRound').value, type: $('#fType').value, status: $('#fStatus').value, q: $('#fQ').value };
   S.queue = await call('api_queue', f);
+  S.queue.forEach(x => x.seen = { result: x.result, reviewer: x.reviewer || '' });
   S.cur = -1; renderQueue();
   if (S.queue.length) pick(0); else { $('#stage').innerHTML = '<div class="muted">ไม่มีรายการตามเงื่อนไขนี้ 🎉</div>'; $('#panel').innerHTML = ''; }
 }
@@ -323,6 +324,7 @@ function renderPanel(x) {
     <div class="meta">${esc(r.title || x.code)} · ${esc(r.program || '')}<br>
       แนบในช่อง: <b>${esc(x.slot || '-')}</b> · ${esc(x.source || '')}<br>ส่งเมื่อ ${esc(x.sent || '-')}
       ${x.reviewer ? '<br>ตรวจล่าสุดโดย ' + esc(x.reviewer) : ''}</div>
+    ${x.byOther ? `<div class="crit" style="background:#fff3cd;border-color:#e0b000">⚠️ ${esc(x.reviewer)} เพิ่งบันทึกรายการนี้เป็น <b>${esc(x.result)}</b> ถ้าบันทึกอีก ระบบจะถามยืนยันก่อนทับ</div>` : ''}
     <label class="small">ประเภทเอกสาร (แก้ได้ถ้าแนบผิดช่อง)</label>
     <select id="pType">${typeOpts.map(t => `<option ${t === x.type ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>
     ${tk && prog.criteria[tk] ? `<div class="crit">${esc(prog.criteria[tk])}</div>` : ''}
@@ -354,9 +356,20 @@ function save(result) {
   const note = (result === 'ผ่าน' ? [] : [...S.chips]).concat(typed ? [typed] : []).join('; ');
   if (result === 'ไม่ผ่าน' && !note) { toast('กรุณาเลือกเหตุผลอย่างน้อย 1 ข้อ', true); return; }
   const i = S.cur;
-  call('api_saveReview', x.srcId, x.code, type, result, note).then(r => toast(x.name + ': ' + result + (r === 'queued' ? ' (บันทึกเข้าคิวแล้ว ระบบจะลงผลให้ภายใน 10 นาที)' : '')))
+  const done = r => {
+    if (r && r.conflict) {
+      const c = r.conflict;
+      if (confirm(`${x.name}: ${c.reviewer} บันทึกรายการนี้ไปแล้วเป็น "${c.result}"${c.note ? ' (' + c.note + ')' : ''}${c.at ? ' เมื่อ ' + c.at : ''}\n\nต้องการบันทึกทับเป็น "${result}" หรือไม่`))
+        return call('api_saveReview', x.srcId, x.code, type, result, note, 'force').then(done);
+      Object.assign(x, { result: c.result, reviewer: c.reviewer, note: c.note, type: c.type, seen: { result: c.result, reviewer: c.reviewer } });
+      renderQueue(); toast(x.name + ': คงผลของ ' + c.reviewer + ' ไว้'); return;
+    }
+    x.seen = { result, reviewer: S.init.user };
+    toast(x.name + ': ' + result + (r === 'queued' ? ' (บันทึกเข้าคิวแล้ว ระบบจะลงผลให้ภายใน 10 นาที)' : ''));
+  };
+  call('api_saveReview', x.srcId, x.code, type, result, note, x.seen || { result: x.result, reviewer: x.reviewer || '' }).then(done)
     .catch(() => { x.result = 'รอตรวจ'; renderQueue(); });
-  Object.assign(x, { type, result, note, reviewer: S.init.user });
+  Object.assign(x, { type, result, note, reviewer: S.init.user, byOther: false });
   const filt = $('#fStatus').value;
   if (filt !== 'ทั้งหมด' && filt !== result) { S.queue.splice(i, 1); renderQueue(); }
   else { renderQueue(); }
@@ -364,6 +377,29 @@ function save(result) {
   if (S.queue.length) pick(Math.min(filt !== 'ทั้งหมด' && filt !== result ? i : i + 1, S.queue.length - 1));
   else { $('#stage').innerHTML = '<div class="muted">ตรวจครบแล้ว 🎉</div>'; $('#panel').innerHTML = ''; }
 }
+async function pollStatuses() {
+  if (document.hidden || !$('#review').classList.contains('on') || !S.queue || !S.queue.length || S._polling) return;
+  S._polling = true;
+  try {
+    const m = await call('api_statuses', S.queue.map(x => x.code + '|' + x.srcId));
+    const cur = S.queue[S.cur], filt = $('#fStatus').value; let n = 0;
+    S.queue.forEach(x => {
+      const s = m[x.code + '|' + x.srcId];
+      if (!s || (s.result === x.result && s.reviewer === (x.reviewer || ''))) return;
+      if (x.seen && s.result === x.seen.result && s.reviewer === x.seen.reviewer) return;
+      if (s.reviewer === S.init.user) return;
+      Object.assign(x, { result: s.result, reviewer: s.reviewer, note: s.note, type: s.type, seen: { result: s.result, reviewer: s.reviewer }, byOther: true }); n++;
+    });
+    if (!n) return;
+    S.queue = S.queue.filter(x => x === cur || !x.byOther || filt === 'ทั้งหมด' || x.result === filt);
+    S.cur = cur ? S.queue.indexOf(cur) : -1;
+    renderQueue();
+    if (cur && cur.byOther) renderPanel(cur);
+    toast('อัปเดตผลจากผู้ตรวจคนอื่น ' + n + ' รายการ');
+  } catch (e) {} finally { S._polling = false; }
+}
+setInterval(pollStatuses, 40000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) pollStatuses(); });
 document.addEventListener('keydown', e => {
   if (!$('#review').classList.contains('on')) return;
   if (['INPUT', 'TEXTAREA', 'SELECT'].indexOf(document.activeElement.tagName) >= 0) return;
