@@ -1,0 +1,463 @@
+<!DOCTYPE html>
+<html>
+<head>
+<base target="_top">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root{--bg:#f4f6f3;--card:#fff;--ink:#1f2a24;--muted:#6b766f;--line:#dfe5e0;--green:#1b6b45;--green2:#e3f1e8;--amber:#fff2cc;--red:#f4c7c3;--redink:#a12a1f;--blue:#1d5fa8}
+*{box-sizing:border-box}
+body{margin:0;font-family:"Sarabun","Noto Sans Thai","Leelawadee UI",Tahoma,sans-serif;background:var(--bg);color:var(--ink);font-size:15px}
+header{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:16px;padding:8px 16px;background:#123d2a;color:#fff;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:17px}
+.logo{background:#f2c14e;color:#123d2a;border-radius:6px;padding:2px 8px;font-weight:800}
+nav{display:flex;gap:4px;flex:1}
+nav button{white-space:nowrap;background:transparent;color:#cfe3d7;border:0;padding:8px 12px;border-radius:8px;font:inherit;cursor:pointer}
+nav button.on{background:#fff;color:#123d2a;font-weight:700}
+.tools{display:flex;gap:8px;align-items:center}
+#user{font-size:12px;color:#cfe3d7}
+button{font:inherit;cursor:pointer;border-radius:8px;border:1px solid var(--line);background:#fff;padding:6px 12px;color:var(--ink)}
+button.ghost{background:transparent;border-color:rgba(127,127,127,.35)}
+header button.ghost{color:#fff}
+button.primary{background:var(--green);color:#fff;border-color:var(--green);padding:8px 18px}
+.btnlink{display:inline-block;padding:6px 12px;border-radius:8px;border:1px solid var(--line);text-decoration:none;color:var(--ink)}
+select,input,textarea{font:inherit;border:1px solid var(--line);border-radius:8px;padding:6px 8px;background:#fff;color:var(--ink)}
+main{padding:14px}
+.tab{display:none}.tab.on{display:block}
+.muted{color:var(--muted)}.small{font-size:12.5px}.hide{display:none!important}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));gap:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+.card.wide{max-width:820px}
+.card h3{margin:0 0 2px;font-size:17px}
+.kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0}
+.kpi{background:var(--green2);border-radius:10px;padding:8px 10px}
+.kpi b{display:block;font-size:22px}
+.kpi span{font-size:12px;color:var(--muted)}
+.bar{height:9px;background:#eef1ee;border-radius:6px;overflow:hidden;display:flex}
+.bar i{display:block;height:100%}
+.legend{display:flex;gap:10px;font-size:12px;color:var(--muted);margin:3px 0 8px;flex-wrap:wrap}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:4px;vertical-align:middle}
+.trow{display:grid;grid-template-columns:110px 1fr 215px;gap:8px;align-items:center;font-size:13.5px;margin:4px 0}
+details{margin-top:8px}summary{cursor:pointer;color:var(--blue)}
+.miss{max-height:260px;overflow:auto;font-size:13px;margin-top:6px}
+.miss div{padding:4px 0;border-bottom:1px dashed var(--line)}
+.rv{display:grid;grid-template-columns:290px 1fr 340px;gap:12px;height:calc(100vh - 92px)}
+.queue,.panel,.viewer{background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden;display:flex;flex-direction:column}
+.filters{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:10px}
+.filters input{grid-column:1/3}
+.filters select,.filters input{width:100%;min-width:0}
+#qCount{padding:0 10px 6px}
+#qList{list-style:none;margin:0;padding:0;overflow:auto;flex:1;border-top:1px solid var(--line)}
+#qList li{padding:8px 10px;border-bottom:1px solid var(--line);cursor:pointer;font-size:13.5px}
+#qList li.on{background:var(--green2);border-left:4px solid var(--green)}
+#qList li .t{font-size:12px;color:var(--muted)}
+.vbar{display:flex;gap:6px;align-items:center;padding:8px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.vbar button,.vbar .btnlink{padding:4px 10px}
+#stage{flex:1;overflow:auto;display:flex;align-items:flex-start;justify-content:center;background:#e9ece9;padding:10px}
+#stage img{transform-origin:center center;transition:transform .12s;box-shadow:0 2px 10px rgba(0,0,0,.2);background:#fff}
+.panel{padding:12px 14px;overflow:auto;gap:8px}
+.panel h3{margin:0;font-size:18px}
+.meta{font-size:13px;color:var(--muted);line-height:1.6}
+.crit{white-space:pre-line;font-size:13px;background:#f7f9f7;border:1px solid var(--line);border-radius:8px;padding:8px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{border-radius:999px;padding:3px 10px;font-size:12.5px;border:1px solid var(--line);background:#fff}
+.chip.on{background:var(--red);border-color:#e6a39c;color:var(--redink)}
+.actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:4px}
+.actions button{padding:10px;font-weight:700}
+.pass{background:#1b6b45;color:#fff;border-color:#1b6b45}
+.fail{background:#c0392b;color:#fff;border-color:#c0392b}
+.wait{background:var(--amber)}
+.kbd{font-size:11px;opacity:.8;font-weight:400}
+.badge{display:inline-block;border-radius:6px;padding:1px 7px;font-size:12px;margin:1px;white-space:nowrap}
+.b-ผ่าน{background:#b7e1cd}.b-รอตรวจ{background:var(--amber)}.b-ไม่ผ่าน{background:var(--red)}.b-ขาด{background:#eee;color:#777}
+.others a{display:block;font-size:13px;color:var(--blue);cursor:pointer;margin:2px 0}
+.pbar{display:flex;gap:8px;align-items:center;margin-bottom:10px;flex-wrap:wrap}
+.tablewrap{background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:auto;max-height:calc(100vh - 150px)}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{padding:7px 9px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}
+th{position:sticky;top:0;background:#eef3ef;z-index:1;font-size:13px}
+.tg{min-width:84px;padding:7px 10px;border-radius:10px}
+.tg.yes{background:#1b6b45;color:#fff;border-color:#1b6b45}
+.checks{display:flex;flex-wrap:wrap;gap:10px;margin:10px 0 14px}
+.checks label{border:1px solid var(--line);border-radius:8px;padding:6px 10px;background:#fafcfa}
+#repOut a{display:block;margin:6px 0;color:var(--blue)}
+#toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#123d2a;color:#fff;padding:10px 16px;border-radius:10px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:9;max-width:80vw}
+#toast.show{opacity:.95}#toast.err{background:#a12a1f}
+#login{position:fixed;inset:0;background:var(--bg);z-index:9;padding:12px}#login label{display:block;margin-top:10px}
+#busy{position:fixed;inset:0;background:rgba(255,255,255,.6);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;z-index:8}
+.spin{width:36px;height:36px;border:4px solid #cfe3d7;border-top-color:#1b6b45;border-radius:50%;animation:s 1s linear infinite}
+@keyframes s{to{transform:rotate(360deg)}}
+@media (max-width:1100px){.rv{grid-template-columns:1fr;height:auto}.queue{max-height:300px}#stage{min-height:60vh}}
+@media (max-width:760px){
+  header{padding:6px 10px;gap:6px}.brand{font-size:14px}.brand #title{max-width:62vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  nav{order:3;flex:1 1 100%;overflow-x:auto}nav button{padding:7px 10px;font-size:14px}
+  .tools{gap:4px}.tools button{padding:4px 8px;font-size:12.5px}
+  .rv{display:flex;flex-direction:column;gap:8px;height:auto}
+  .queue{max-height:none}.queue #qList{max-height:132px}
+  .filters{grid-template-columns:1fr 1fr 1fr}.filters input{grid-column:1/4}
+  #stage{min-height:0;padding:6px;flex:none}
+  .viewer .vbar{gap:4px}.viewer .vbar #vName{display:none}
+  .panel{padding:10px 12px 96px}
+  .panel .actions{position:fixed;left:0;right:0;bottom:0;z-index:6;background:#fff;border-top:1px solid var(--line);
+    padding:8px 10px calc(8px + env(safe-area-inset-bottom));grid-template-columns:1fr 1fr 1fr 1fr;gap:6px;margin:0;box-shadow:0 -4px 14px rgba(0,0,0,.08)}
+  .panel .actions button{padding:12px 4px;font-size:15px}.kbd,.hint{display:none}
+  body:not(.on-review) .panel .actions{display:none}
+  #toast{bottom:84px}
+}
+@media (max-width:640px){.opt{display:none}.tools #user{display:none}main{padding:8px}nav{order:3;flex:1 1 100%;overflow:auto}.cards{grid-template-columns:1fr}.tg{min-width:64px}}
+</style>
+
+</head>
+<body>
+<header>
+  <div class="brand"><span class="logo">BOI</span><span id="title">ระบบตรวจเอกสาร BOI STEM++</span></div>
+  <nav id="tabs">
+    <button data-tab="dash" class="on">ภาพรวม</button>
+    <button data-tab="review">ตรวจเอกสาร</button>
+    <button data-tab="people">ผู้เข้าอบรม / เช็กชื่อ</button>
+    <button data-tab="report">รายงาน</button>
+  </nav>
+  <div class="tools">
+    <button id="btnSync" class="ghost" title="ดึงคำตอบฟอร์ม ไฟล์ใหม่ และคะแนนแบบทดสอบ">⟳ ดึงข้อมูลใหม่</button>
+    <button id="btnFlush" class="ghost" title="เขียนผลตรวจกลับไปที่ชีตรายชื่อทันที">⇪ อัปเดตชีตรายชื่อ</button>
+    <span id="user"></span>
+  </div>
+</header>
+
+<main>
+  <section id="dash" class="tab on">
+    <div id="dashCards" class="cards"><div class="muted">กำลังโหลด…</div></div>
+  </section>
+
+  <section id="review" class="tab">
+    <div class="rv">
+      <aside class="queue">
+        <div class="filters">
+          <select id="fRound"></select>
+          <select id="fType"></select>
+          <select id="fStatus"></select>
+          <input id="fQ" placeholder="ค้นหาชื่อ">
+        </div>
+        <div id="qCount" class="muted small"></div>
+        <ul id="qList"></ul>
+      </aside>
+      <div class="viewer">
+        <div class="vbar">
+          <button id="zOut" class="ghost">−</button><button id="zIn" class="ghost">+</button>
+          <button id="rot" class="ghost">⟲ หมุน</button><button id="fit" class="ghost">พอดีจอ</button>
+          <a id="openNew" target="_blank" class="ghost btnlink">เปิดในแท็บใหม่ ↗</a>
+          <span id="vName" class="muted small"></span>
+        </div>
+        <div id="stage"><div class="muted">เลือกรายการทางซ้าย</div></div>
+      </div>
+      <aside class="panel" id="panel"></aside>
+    </div>
+  </section>
+
+  <section id="people" class="tab">
+    <div class="pbar">
+      <select id="pRound"></select>
+      <select id="pItem"></select>
+      <input id="pQ" placeholder="ค้นหาชื่อ / เบอร์">
+      <span id="pCount" class="muted"></span>
+    </div>
+    <div class="tablewrap"><table id="pTable"></table></div>
+  </section>
+
+  <section id="report" class="tab">
+    <div class="card wide">
+      <h3>ส่งออกรายงานสำหรับ BOI</h3>
+      <p class="muted">เลือกรอบที่ต้องการ ระบบจะสร้าง Google Sheet พร้อมไฟล์ Excel และ PDF (แนวนอน A4) เก็บไว้ใน Drive</p>
+      <div id="repRounds" class="checks"></div>
+      <button id="btnReport" class="primary">สร้างรายงาน</button>
+      <div id="repOut"></div>
+    </div>
+  </section>
+</main>
+
+<div id="login" class="hide"><div class="card" style="max-width:360px;margin:12vh auto">
+  <h3>เข้าสู่ระบบผู้ตรวจ</h3>
+  <label class="small">ชื่อผู้ตรวจ (บันทึกในประวัติการตรวจ)</label><input id="lgWho" style="width:100%">
+  <label class="small">รหัสเข้าใช้</label><input id="lgK" type="password" inputmode="numeric" style="width:100%">
+  <button id="lgGo" class="primary" style="width:100%;margin-top:12px">เข้าใช้งาน</button>
+  <p id="lgMsg" class="small" style="color:#a12a1f"></p></div></div>
+<div id="toast"></div>
+<div id="busy" class="hide"><div class="spin"></div><div id="busyMsg">กำลังทำงาน…</div></div>
+<meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>ระบบตรวจเอกสาร BOI STEM++</title>
+<script>window.BOI_API = 'https://script.google.com/macros/s/AKfycbwMutD8JXM_5SYGQIeEdheemse8OWTvgnPdQpxIAjfC7G1MdiNamNqOF9x2mA2nWUmNTA/exec?api=1';</script>
+<script>
+const S = { init: null, queue: [], cur: -1, zoom: 1, rot: 0, cache: {}, people: [], chips: new Set() };
+const $ = s => document.querySelector(s);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const LS = { get: k => { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} } };
+S.auth = { k: LS.get('boi_k'), who: LS.get('boi_who') };
+function call(fn, ...args) {
+  const fail = (e, bad) => {
+    const m = e && e.message ? e.message : String(e);
+    if (m.indexOf('AUTH:') >= 0) { showLogin(m.replace(/^.*AUTH:\s*/, '')); }
+    else toast(m, true);
+    bad(e);
+  };
+  if (window.BOI_API) return new Promise((ok, bad) => fetch(window.BOI_API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ fn, args: [S.auth, ...args] }) })
+    .then(r => r.json()).then(j => j.ok ? ok(j.r) : fail(new Error(j.e), bad)).catch(e => fail(new Error('เชื่อมต่อระบบไม่ได้ ลองใหม่อีกครั้ง'), bad)));
+  return new Promise((ok, bad) => google.script.run.withSuccessHandler(ok).withFailureHandler(e => fail(e, bad))[fn](S.auth, ...args));
+}
+function showLogin(msg) {
+  busy(false);
+  $('#login').classList.remove('hide');
+  $('#lgMsg').textContent = msg || '';
+  $('#lgWho').value = S.auth.who || '';
+}
+function toast(msg, err) {
+  const t = $('#toast'); t.textContent = msg; t.className = 'show' + (err ? ' err' : '');
+  clearTimeout(t._h); t._h = setTimeout(() => t.className = '', err ? 6000 : 2600);
+}
+function busy(on, msg) { $('#busy').classList.toggle('hide', !on); if (msg) $('#busyMsg').textContent = msg; }
+function opts(sel, list, val) { sel.innerHTML = list.map(o => `<option value="${esc(o[0])}">${esc(o[1])}</option>`).join(''); if (val != null) sel.value = val; }
+
+document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => showTab(b.dataset.tab));
+function showTab(t) {
+  document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
+  document.querySelectorAll('.tab').forEach(s => s.classList.toggle('on', s.id === t));
+  document.body.classList.toggle('on-review', t === 'review');
+  window.scrollTo(0, 0);
+  if (t === 'dash') loadDash();
+  if (t === 'review' && !S.queue.length) loadQueue();
+  if (t === 'people') loadPeople();
+}
+
+async function loadDash() {
+  const data = await call('api_dashboard');
+  const T = S.init.types;
+  $('#dashCards').innerHTML = data.map(r => {
+    const pct = r.n ? Math.round(r.complete * 100 / r.n) : 0;
+    const types = Object.keys(r.byType).map(k => {
+      const b = r.byType[k], n = r.n || 1;
+      const seg = (v, c) => `<i style="width:${v * 100 / n}%;background:${c}"></i>`;
+      return `<div class="trow"><span>${esc(T[k])}</span><div class="bar">${seg(b['ผ่าน'], '#3c9a6b')}${seg(b['รอตรวจ'], '#f2c14e')}${seg(b['ไม่ผ่าน'], '#d9534f')}</div>
+        <span class="small muted">ผ่าน ${b['ผ่าน']} · รอ ${b['รอตรวจ']} · ไม่ผ่าน ${b['ไม่ผ่าน']} · ขาด ${b['ขาด']}</span></div>`;
+    }).join('');
+    const days = r.days.length ? `<div class="small muted" style="margin-top:8px">เข้าอบรมรายวัน: ${r.days.map(d => esc(d.day) + ' <b>' + d.n + '</b>').join(' · ')} · ใบสำคัญรับเงิน <b>${r.receipt}</b></div>` : '';
+    const miss = r.missing.length ? `<details><summary>ยังไม่ครบ ${r.missing.length} คน</summary><div class="miss">${r.missing.map(m =>
+      `<div><b>${esc(m.name)}</b> <span class="muted">${esc(m.phone)}</span><br><span class="small">${esc(m.miss)}</span></div>`).join('')}</div>
+      <button class="ghost small" onclick='copyMissing(${JSON.stringify(r.code)})'>คัดลอกรายชื่อ</button></details>` : '';
+    return `<div class="card"><h3>${esc(r.title || r.code)}</h3><div class="muted small">${esc(r.code)} · ${esc(r.program)}${r.target ? ' · เป้าหมาย ' + r.target + ' คน' : ''}</div>
+      <div class="kpis"><div class="kpi"><b>${r.n}</b><span>ผู้ลงทะเบียน</span></div>
+      <div class="kpi"><b>${r.complete}</b><span>เอกสารครบ (${pct}%)</span></div>
+      <div class="kpi" style="background:var(--amber)"><b>${r.pendingFiles}</b><span>ไฟล์รอตรวจ</span></div></div>
+      <div class="legend"><span><i class="dot" style="background:#3c9a6b"></i>ผ่าน</span><span><i class="dot" style="background:#f2c14e"></i>รอตรวจ</span><span><i class="dot" style="background:#d9534f"></i>ไม่ผ่าน</span><span><i class="dot" style="background:#eef1ee"></i>ขาด</span></div>
+      ${types}${days}${miss}
+      <div style="margin-top:10px"><button class="ghost" onclick='goReview(${JSON.stringify(r.code)})'>ตรวจไฟล์ที่รอ →</button></div></div>`;
+  }).join('') || '<div class="muted">ยังไม่มีรอบที่เปิดใช้งาน (แท็บ รอบอบรม ในชีต)</div>';
+  S.dash = data;
+}
+function copyMissing(code) {
+  const r = (S.dash || []).find(x => x.code === code); if (!r) return;
+  const txt = r.missing.map((m, i) => `${i + 1}. ${m.name} ${m.phone} - ${m.miss}`).join('\n');
+  navigator.clipboard.writeText(txt).then(() => toast('คัดลอกแล้ว ' + r.missing.length + ' คน'));
+}
+function goReview(code) { $('#fRound').value = code; $('#fStatus').value = 'รอตรวจ'; S.queue = []; showTab('review'); loadQueue(); }
+
+async function loadQueue() {
+  const f = { code: $('#fRound').value, type: $('#fType').value, status: $('#fStatus').value, q: $('#fQ').value };
+  S.queue = await call('api_queue', f);
+  S.cur = -1; renderQueue();
+  if (S.queue.length) pick(0); else { $('#stage').innerHTML = '<div class="muted">ไม่มีรายการตามเงื่อนไขนี้ 🎉</div>'; $('#panel').innerHTML = ''; }
+}
+function renderQueue() {
+  $('#qCount').textContent = S.queue.length + ' รายการ' + (S.queue.length >= 500 ? ' (แสดง 500 แรก)' : '');
+  $('#qList').innerHTML = S.queue.map((x, i) => `<li data-i="${i}" class="${i === S.cur ? 'on' : ''}"><b>${esc(x.name)}</b>
+    <span class="badge b-${esc(x.result)}">${esc(x.result)}</span><div class="t">${esc(x.code)} · ${esc(x.type)}${x.slot && x.slot !== x.type ? ' (แนบในช่อง ' + esc(x.slot) + ')' : ''}</div></li>`).join('');
+  $('#qList').querySelectorAll('li').forEach(li => li.onclick = () => pick(+li.dataset.i));
+}
+function fileId(x) { return x.copyId || x.srcId; }
+async function fetchPreview(id) {
+  if (!S.cache[id]) S.cache[id] = call('api_preview', id).catch(() => ({ data: '' }));
+  return S.cache[id];
+}
+async function pick(i) {
+  if (i < 0 || i >= S.queue.length) return;
+  S.cur = i; S.zoom = 1; S.rot = 0; S.chips = new Set();
+  const x = S.queue[i], id = fileId(x);
+  document.querySelectorAll('#qList li').forEach(li => li.classList.toggle('on', +li.dataset.i === i));
+  const li = $('#qList').querySelector(`li[data-i="${i}"]`); if (li) li.scrollIntoView({ block: 'nearest' });
+  $('#openNew').href = 'https:/' + '/drive.google.com/file/d/' + id + '/view';
+  $('#vName').textContent = x.fileName || '';
+  $('#stage').innerHTML = '<div class="spin"></div>';
+  renderPanel(x);
+  const p = await fetchPreview(id);
+  if (S.cur !== i) return;
+  if (p.data) {
+    $('#stage').innerHTML = `<img id="img" src="data:${p.mime};base64,${p.data}">` + (p.pages ? '<div class="small muted" style="position:absolute;margin-top:4px">PDF: แสดงหน้าแรก กด "เปิดในแท็บใหม่" เพื่อดูทุกหน้า</div>' : '');
+    fitImg();
+  } else {
+    $('#stage').innerHTML = `<iframe src="https:/${'/'}drive.google.com/file/d/${id}/preview" style="width:100%;height:100%;border:0;min-height:70vh"></iframe>`;
+  }
+  const nx = S.queue[i + 1]; if (nx) fetchPreview(fileId(nx));
+}
+function fitImg() {
+  const img = $('#img'); if (!img) return;
+  const apply = () => { const st = $('#stage'); const w = st.clientWidth - (window.innerWidth <= 760 ? 12 : 30), h = st.clientHeight - 30;
+    const mobile = window.innerWidth <= 760;
+    const r = mobile ? Math.min(w / img.naturalWidth, (window.innerHeight * 0.62) / img.naturalHeight) : Math.min(w / img.naturalWidth, h / img.naturalHeight, 1.6); img.style.width = (img.naturalWidth * r * S.zoom) + 'px'; img.style.transform = `rotate(${S.rot}deg)`; };
+  img.complete ? apply() : img.onload = apply;
+}
+$('#zIn').onclick = () => { S.zoom *= 1.25; fitImg(); };
+$('#zOut').onclick = () => { S.zoom /= 1.25; fitImg(); };
+$('#rot').onclick = () => { S.rot = (S.rot + 90) % 360; fitImg(); };
+$('#fit').onclick = () => { S.zoom = 1; fitImg(); };
+['#fRound', '#fType', '#fStatus'].forEach(s => $(s).onchange = loadQueue);
+$('#fQ').oninput = () => { clearTimeout(S._q); S._q = setTimeout(loadQueue, 400); };
+</script>
+
+<script>
+function roundOf(code) { return S.init.rounds.find(r => r.code === code) || {}; }
+function renderPanel(x) {
+  const r = roundOf(x.code), prog = S.init.programs[r.program] || { criteria: {}, reasons: {} };
+  const tk = Object.keys(S.init.types).find(k => S.init.types[k] === x.type) || '';
+  const typeOpts = Object.values(S.init.types).concat([S.init.notdoc]);
+  const reasons = (prog.reasons[tk] || []).concat(tk ? [] : ['ไม่ใช่เอกสาร', 'ภาพไม่ชัด']);
+  const others = S.queue.map((y, i) => [y, i]).filter(([y, i]) => i !== S.cur && y.name === x.name && y.code === x.code);
+  $('#panel').innerHTML = `
+    <h3>${esc(x.name)}</h3>
+    <div class="meta">${esc(r.title || x.code)} · ${esc(r.program || '')}<br>
+      แนบในช่อง: <b>${esc(x.slot || '-')}</b> · ${esc(x.source || '')}<br>ส่งเมื่อ ${esc(x.sent || '-')}
+      ${x.reviewer ? '<br>ตรวจล่าสุดโดย ' + esc(x.reviewer) : ''}</div>
+    <label class="small">ประเภทเอกสาร (แก้ได้ถ้าแนบผิดช่อง)</label>
+    <select id="pType">${typeOpts.map(t => `<option ${t === x.type ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>
+    ${tk && prog.criteria[tk] ? `<div class="crit">${esc(prog.criteria[tk])}</div>` : ''}
+    <label class="small">เหตุผล (กดเลือกได้หลายข้อ)</label>
+    <div class="chips">${reasons.map(c => `<span class="chip" data-c="${esc(c)}">${esc(c)}</span>`).join('')}</div>
+    <textarea id="pNote" rows="3" placeholder="หมายเหตุเพิ่มเติม">${esc(x.note || '')}</textarea>
+    <div class="actions">
+      <button class="pass" id="bPass">✓ ผ่าน <span class="kbd">[1]</span></button>
+      <button class="fail" id="bFail">✗ ไม่ผ่าน <span class="kbd">[2]</span></button>
+      <button class="wait" id="bWait">รอ <span class="kbd">[3]</span></button>
+      <button id="bSkip">ข้าม → <span class="kbd">[↓]</span></button>
+    </div>
+    ${others.length ? `<div class="others"><div class="small muted" style="margin-top:6px">ไฟล์อื่นของคนนี้ในรายการ</div>${others.map(([y, i]) =>
+      `<a data-i="${i}">${esc(y.type)} · ${esc(y.result)}</a>`).join('')}</div>` : ''}
+    <div class="small muted hint">ทางลัด: 1 ผ่าน · 2 ไม่ผ่าน · 3 รอตรวจ · ↑↓ เลื่อนรายการ</div>`;
+  $('#panel').querySelectorAll('.chip').forEach(ch => ch.onclick = () => {
+    const c = ch.dataset.c; S.chips.has(c) ? S.chips.delete(c) : S.chips.add(c); ch.classList.toggle('on');
+  });
+  $('#panel').querySelectorAll('.others a').forEach(a => a.onclick = () => pick(+a.dataset.i));
+  $('#pType').onchange = () => { x.type = $('#pType').value; renderPanel(x); };
+  $('#bPass').onclick = () => save('ผ่าน');
+  $('#bFail').onclick = () => save('ไม่ผ่าน');
+  $('#bWait').onclick = () => save('รอตรวจ');
+  $('#bSkip').onclick = () => pick(S.cur + 1);
+}
+function save(result) {
+  const x = S.queue[S.cur]; if (!x) return;
+  const type = $('#pType').value, typed = $('#pNote').value.trim();
+  const note = (result === 'ผ่าน' ? [] : [...S.chips]).concat(typed ? [typed] : []).join('; ');
+  if (result === 'ไม่ผ่าน' && !note) { toast('กรุณาเลือกเหตุผลอย่างน้อย 1 ข้อ', true); return; }
+  const i = S.cur;
+  call('api_saveReview', x.srcId, x.code, type, result, note).then(r => toast(x.name + ': ' + result + (r === 'queued' ? ' (บันทึกเข้าคิวแล้ว ระบบจะลงผลให้ภายใน 10 นาที)' : '')))
+    .catch(() => { x.result = 'รอตรวจ'; renderQueue(); });
+  Object.assign(x, { type, result, note, reviewer: S.init.user });
+  const filt = $('#fStatus').value;
+  if (filt !== 'ทั้งหมด' && filt !== result) { S.queue.splice(i, 1); renderQueue(); }
+  else { renderQueue(); }
+  if (window.innerWidth <= 760) document.querySelector('.viewer').scrollIntoView({ behavior: 'smooth' });
+  if (S.queue.length) pick(Math.min(filt !== 'ทั้งหมด' && filt !== result ? i : i + 1, S.queue.length - 1));
+  else { $('#stage').innerHTML = '<div class="muted">ตรวจครบแล้ว 🎉</div>'; $('#panel').innerHTML = ''; }
+}
+document.addEventListener('keydown', e => {
+  if (!$('#review').classList.contains('on')) return;
+  if (['INPUT', 'TEXTAREA', 'SELECT'].indexOf(document.activeElement.tagName) >= 0) return;
+  if (e.key === '1') save('ผ่าน');
+  else if (e.key === '2') save('ไม่ผ่าน');
+  else if (e.key === '3') save('รอตรวจ');
+  else if (e.key === 'ArrowDown' || e.key === 'j') { e.preventDefault(); pick(S.cur + 1); }
+  else if (e.key === 'ArrowUp' || e.key === 'k') { e.preventDefault(); pick(S.cur - 1); }
+});
+
+async function loadPeople() {
+  const code = $('#pRound').value; if (!code) return;
+  const r = roundOf(code);
+  const items = r.days.map(d => [d, 'เช็กชื่อ ' + d]).concat([[S.init.receipt, S.init.receipt]]);
+  if (!$('#pItem').dataset.code || $('#pItem').dataset.code !== code) { opts($('#pItem'), items); $('#pItem').dataset.code = code; }
+  S.people = await call('api_people', code);
+  renderPeople();
+}
+function renderPeople() {
+  const code = $('#pRound').value, r = roundOf(code), item = $('#pItem').value, q = $('#pQ').value.trim();
+  const T = S.init.types, keys = Object.keys(T);
+  const list = S.people.filter(p => !q || p.name.indexOf(q) >= 0 || String(p.phone).indexOf(q) >= 0);
+  const on = S.people.filter(p => p.items[item] === true || String(p.items[item]).toUpperCase() === 'TRUE').length;
+  $('#pCount').textContent = `${S.people.length} คน · ${item}: ${on} คน`;
+  $('#pTable').innerHTML = `<thead><tr><th>#</th><th>ชื่อ-สกุล</th><th>${esc(item)}</th><th class="opt">เบอร์</th>${keys.map(k => `<th class="opt">${esc(T[k])}</th>`).join('')}
+    <th>เข้าอบรม</th>${r.tests.map(t => `<th class="opt">${esc(t.label)}</th>`).join('')}</tr></thead><tbody>` +
+    list.map((p, i) => {
+      const v = p.items[item] === true || String(p.items[item]).toUpperCase() === 'TRUE';
+      const nd = r.days.filter(d => p.items[d] === true || String(p.items[d]).toUpperCase() === 'TRUE').length;
+      return `<tr><td>${i + 1}</td><td>${esc(p.name)}</td><td><button class="tg ${v ? 'yes' : ''}" data-k="${esc(p.key)}">${v ? '✓ มา' : '—'}</button></td>
+        <td class="small opt">${esc(p.phone)}</td>
+        ${keys.map(k => `<td class="opt"><span class="badge b-${esc(p.docs[k].status)} doc" data-k="${esc(p.key)}" data-t="${k}" title="คลิกเพื่อบันทึกว่ารับเอกสารตัวจริงแล้ว">${esc(p.docs[k].status)}${p.docs[k].manual ? ' (ตัวจริง)' : ''}</span></td>`).join('')}
+        <td class="small">${nd}/${r.days.length}</td>${r.tests.map(t => `<td class="small opt">${esc(p.items[t.label] == null ? '' : p.items[t.label])}</td>`).join('')}</tr>`;
+    }).join('') + '</tbody>';
+  bindDocs(code);
+  if (item === S.init.receipt) $('#pTable').querySelectorAll('.tg').forEach(b => b.textContent = b.classList.contains('yes') ? '✓ รับแล้ว' : '—');
+  $('#pTable').querySelectorAll('.tg').forEach(b => b.onclick = () => {
+    const p = S.people.find(x => x.key === b.dataset.k), now = !(p.items[item] === true || String(p.items[item]).toUpperCase() === 'TRUE');
+    p.items[item] = now; renderPeople();
+    call('api_setAtt', code, p.key, p.name, item, now).catch(() => { p.items[item] = !now; renderPeople(); });
+  });
+}
+function bindDocs(code) {
+  $('#pTable').querySelectorAll('.doc').forEach(b => b.onclick = () => {
+    const p = S.people.find(x => x.key === b.dataset.k), t = b.dataset.t, d = p.docs[t];
+    if (d.status === 'ผ่าน' && !d.manual) { toast('เอกสารนี้ผ่านจากไฟล์แล้ว'); return; }
+    const now = !d.manual;
+    if (!confirm((now ? 'บันทึกว่า "รับ' : 'ยกเลิกการรับ') + S.init.types[t] + 'ตัวจริงแล้ว" ของ ' + p.name + ' ?')) return;
+    call('api_setAtt', code, p.key, p.name, S.init.manual + t, now).then(() => { toast('บันทึกแล้ว'); loadPeople(); });
+  });
+}
+$('#pRound').onchange = loadPeople;
+$('#pItem').onchange = renderPeople;
+$('#pQ').oninput = renderPeople;
+
+$('#btnReport').onclick = async () => {
+  const codes = [...document.querySelectorAll('#repRounds input:checked')].map(i => i.value);
+  if (!codes.length) { toast('เลือกอย่างน้อย 1 รอบ', true); return; }
+  busy(true, 'กำลังสร้างรายงาน…');
+  try {
+    const r = await call('api_report', codes);
+    $('#repOut').innerHTML = `<p><b>${esc(r.name)}</b></p><a target="_blank" href="${r.sheet}">เปิด Google Sheet</a>
+      <a target="_blank" href="${r.xlsx}">ไฟล์ Excel (.xlsx)</a><a target="_blank" href="${r.pdf}">ไฟล์ PDF</a>`;
+  } finally { busy(false); }
+};
+$('#btnSync').onclick = async () => {
+  busy(true, 'กำลังดึงคำตอบฟอร์มและไฟล์ใหม่… (อาจใช้เวลา 1-5 นาที)');
+  try { toast(await call('api_sync')); S.queue = []; const t = document.querySelector('#tabs button.on').dataset.tab; showTab(t); } finally { busy(false); }
+};
+$('#btnFlush').onclick = async () => { busy(true, 'กำลังเขียนผลลงชีตรายชื่อ…'); try { toast(await call('api_flush')); } finally { busy(false); } };
+
+$('#lgGo').onclick = () => {
+  S.auth = { k: $('#lgK').value.trim(), who: $('#lgWho').value.trim() };
+  if (!S.auth.who) { $('#lgMsg').textContent = 'กรุณาใส่ชื่อผู้ตรวจ'; return; }
+  LS.set('boi_k', S.auth.k); LS.set('boi_who', S.auth.who);
+  $('#login').classList.add('hide'); start();
+};
+async function start() {
+  busy(true, 'กำลังโหลด…');
+  try {
+    S.init = await call('api_init');
+    $('#title').textContent = S.init.title; $('#user').textContent = S.init.user;
+    const rs = S.init.rounds.map(r => [r.code, r.code + ' · ' + r.title]);
+    opts($('#fRound'), [['', 'ทุกรอบ']].concat(rs));
+    opts($('#fType'), [['', 'ทุกประเภท']].concat(Object.values(S.init.types).map(t => [t, t])).concat([[S.init.notdoc, S.init.notdoc]]));
+    opts($('#fStatus'), S.init.results.concat(['ทั้งหมด']).map(t => [t, t]), 'รอตรวจ');
+    opts($('#pRound'), rs);
+    $('#repRounds').innerHTML = S.init.rounds.map(r => `<label><input type="checkbox" value="${esc(r.code)}" checked> ${esc(r.code)} · ${esc(r.title)}</label>`).join('');
+    await loadDash();
+    if (S.init.fresh) toast('ตั้งค่าระบบครั้งแรกเรียบร้อย กด "ดึงข้อมูลใหม่" เพื่อดึงไฟล์จากฟอร์ม');
+  } finally { busy(false); }
+}
+if (!S.auth.who) showLogin(''); else start();
+</script>
+
+</body>
+</html>
