@@ -260,13 +260,17 @@ function goReview(code) { $('#fRound').value = code; $('#fStatus').value = 'ร�
 
 async function loadQueue() {
   const f = { code: $('#fRound').value, type: $('#fType').value, status: $('#fStatus').value, q: $('#fQ').value };
-  S.queue = await call('api_queue', f);
+  f.v2 = true; f.showDone = !!S.showDone;
+  const res = await call('api_queue', f);
+  S.queue = Array.isArray(res) ? res : res.items; S.hidden = Array.isArray(res) ? 0 : res.hidden; S.total = Array.isArray(res) ? S.queue.length : res.total;
   S.queue.forEach(x => x.seen = { result: x.result, reviewer: x.reviewer || '' });
   S.cur = -1; renderQueue();
   if (S.queue.length) pick(0); else { $('#stage').innerHTML = '<div class="muted">ไม่มีรายการตามเงื่อนไขนี้ 🎉</div>'; $('#panel').innerHTML = ''; }
 }
 function renderQueue() {
-  $('#qCount').textContent = S.queue.length + ' รายการ' + (S.queue.length >= 500 ? ' (แสดง 500 แรก)' : '');
+  $('#qCount').innerHTML = esc(S.queue.length + ' รายการ' + (S.total > S.queue.length ? ' (แสดง 500 แรกจาก ' + S.total + ')' : '')) +
+    (S.hidden ? ` · <a href="#" id="tgDone" class="small">ซ่อนไฟล์ของคนที่เอกสารประเภทนั้นผ่านแล้ว ${S.hidden} ไฟล์ (แสดง)</a>` : S.showDone ? ' · <a href="#" id="tgDone" class="small">ซ่อนไฟล์ของคนที่ผ่านแล้ว</a>' : '');
+  const tg = $('#tgDone'); if (tg) tg.onclick = e => { e.preventDefault(); S.showDone = !S.showDone; loadQueue(); };
   $('#qList').innerHTML = S.queue.map((x, i) => `<li data-i="${i}" class="${i === S.cur ? 'on' : ''}"><b>${esc(x.name)}</b>
     <span class="badge b-${esc(x.result)}">${esc(x.result)}</span><div class="t">${esc(x.code)} · ${esc(x.type)}${x.slot && x.slot !== x.type ? ' (แนบในช่อง ' + esc(x.slot) + ')' : ''}</div></li>`).join('');
   $('#qList').querySelectorAll('li').forEach(li => li.onclick = () => pick(+li.dataset.i));
@@ -371,10 +375,15 @@ function save(result) {
     .catch(() => { x.result = 'รอตรวจ'; renderQueue(); });
   Object.assign(x, { type, result, note, reviewer: S.init.user, byOther: false });
   const filt = $('#fStatus').value;
-  if (filt !== 'ทั้งหมด' && filt !== result) { S.queue.splice(i, 1); renderQueue(); }
+  if (result === 'ผ่าน' && filt === 'รอตรวจ' && !S.showDone) {
+    const same = S.queue.filter((y, j) => j !== i && y.code === x.code && y.name === x.name && y.type === type && y.result === 'รอตรวจ');
+    if (same.length) { S.queue = S.queue.filter(y => same.indexOf(y) < 0); S.hidden = (S.hidden || 0) + same.length; }
+  }
+  const i2 = S.queue.indexOf(x);
+  if (filt !== 'ทั้งหมด' && filt !== result) { S.queue.splice(i2, 1); renderQueue(); }
   else { renderQueue(); }
   if (window.innerWidth <= 760) document.querySelector('.viewer').scrollIntoView({ behavior: 'smooth' });
-  if (S.queue.length) pick(Math.min(filt !== 'ทั้งหมด' && filt !== result ? i : i + 1, S.queue.length - 1));
+  if (S.queue.length) pick(Math.min(filt !== 'ทั้งหมด' && filt !== result ? i2 : i2 + 1, S.queue.length - 1));
   else { $('#stage').innerHTML = '<div class="muted">ตรวจครบแล้ว 🎉</div>'; $('#panel').innerHTML = ''; }
 }
 async function pollStatuses() {
