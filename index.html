@@ -105,6 +105,18 @@ th{position:sticky;top:0;background:#eef3ef;z-index:1;font-size:13px}
   #toast{bottom:84px}
 }
 @media (max-width:640px){.opt{display:none}.tools #user{display:none}main{padding:8px}nav{order:3;flex:1 1 100%;overflow:auto}.cards{grid-template-columns:1fr}.tg{min-width:64px}}
+
+#pv{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:50;display:flex;justify-content:flex-end}
+#pv.hide{display:none}
+#pv .box{background:#fff;width:min(760px,100%);height:100%;overflow:auto;padding:18px 20px 40px;box-shadow:-6px 0 24px rgba(0,0,0,.2)}
+#pv h2{margin:0 0 2px;font-size:22px}
+#pv .x{float:right;font-size:22px;border:0;background:none;cursor:pointer}
+#pv .dc{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:10px 0}
+#pv .dc h4{margin:0 0 6px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+#pv .fr{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:6px 0;border-top:1px dashed var(--line);font-size:14px}
+#pv .fr .grow{flex:1;min-width:160px}
+#pv .pvimg{margin-top:8px;text-align:center}#pv .pvimg img{max-width:100%;border:1px solid var(--line);border-radius:6px}
+.lnk{color:var(--brand,#1b4332);text-decoration:underline;cursor:pointer}
 </style>
 
 </head>
@@ -124,6 +136,7 @@ th{position:sticky;top:0;background:#eef3ef;z-index:1;font-size:13px}
   </div>
 </header>
 
+<div id="pv" class="hide"><div class="box"><button class="x" id="pvClose" title="ปิด">✕</button><div id="pvBody"></div></div></div>
 <main>
   <section id="dash" class="tab on">
     <div id="dashCards" class="cards"><div class="muted">กำลังโหลด…</div></div>
@@ -324,7 +337,7 @@ function renderPanel(x) {
   const reasons = (prog.reasons[tk] || []).concat(tk ? [] : ['ไม่ใช่เอกสาร', 'ภาพไม่ชัด']);
   const others = S.queue.map((y, i) => [y, i]).filter(([y, i]) => i !== S.cur && y.name === x.name && y.code === x.code);
   $('#panel').innerHTML = `
-    <h3>${esc(x.name)}</h3>
+    <h3><span class="lnk" id="pOpen" title="ดูภาพรวมเอกสารของคนนี้">${esc(x.name)}</span> <span class="small muted">· ดูภาพรวม</span></h3>
     <div class="meta">${esc(r.title || x.code)} · ${esc(r.program || '')}<br>
       แนบในช่อง: <b>${esc(x.slot || '-')}</b> · ${esc(x.source || '')}<br>ส่งเมื่อ ${esc(x.sent || '-')}
       ${x.reviewer ? '<br>ตรวจล่าสุดโดย ' + esc(x.reviewer) : ''}</div>
@@ -349,6 +362,7 @@ function renderPanel(x) {
   });
   $('#panel').querySelectorAll('.others a').forEach(a => a.onclick = () => pick(+a.dataset.i));
   $('#pType').onchange = () => { x.type = $('#pType').value; renderPanel(x); };
+  $('#pOpen').onclick = () => openPerson(x.key || (x.code + '|' + x.name));
   $('#bPass').onclick = () => save('ผ่าน');
   $('#bFail').onclick = () => save('ไม่ผ่าน');
   $('#bWait').onclick = () => save('รอตรวจ');
@@ -438,12 +452,13 @@ function renderPeople() {
     list.map((p, i) => {
       const v = p.items[item] === true || String(p.items[item]).toUpperCase() === 'TRUE';
       const nd = r.days.filter(d => p.items[d] === true || String(p.items[d]).toUpperCase() === 'TRUE').length;
-      return `<tr><td>${i + 1}</td><td>${esc(p.name)}</td><td><button class="tg ${v ? 'yes' : ''}" data-k="${esc(p.key)}">${v ? '✓ มา' : '—'}</button></td>
+      return `<tr><td>${i + 1}</td><td><span class="lnk pname" data-k="${esc(p.key)}" title="ดูภาพรวมเอกสาร">${esc(p.name)}</span></td><td><button class="tg ${v ? 'yes' : ''}" data-k="${esc(p.key)}">${v ? '✓ มา' : '—'}</button></td>
         <td class="small opt">${esc(p.phone)}</td>
         ${keys.map(k => `<td class="opt"><span class="badge b-${esc(p.docs[k].status)} doc" data-k="${esc(p.key)}" data-t="${k}" title="คลิกเพื่อบันทึกว่ารับเอกสารตัวจริงแล้ว">${esc(p.docs[k].status)}${p.docs[k].manual ? ' (ตัวจริง)' : ''}</span></td>`).join('')}
         <td class="small">${nd}/${r.days.length}</td>${r.tests.map(t => `<td class="small opt">${esc(p.items[t.label] == null ? '' : p.items[t.label])}</td>`).join('')}</tr>`;
     }).join('') + '</tbody>';
   bindDocs(code);
+  $('#pTable').querySelectorAll('.pname').forEach(n => n.onclick = () => openPerson(n.dataset.k));
   if (item === S.init.receipt) $('#pTable').querySelectorAll('.tg').forEach(b => b.textContent = b.classList.contains('yes') ? '✓ รับแล้ว' : '—');
   $('#pTable').querySelectorAll('.tg').forEach(b => b.onclick = () => {
     const p = S.people.find(x => x.key === b.dataset.k), now = !(p.items[item] === true || String(p.items[item]).toUpperCase() === 'TRUE');
@@ -454,12 +469,52 @@ function renderPeople() {
 function bindDocs(code) {
   $('#pTable').querySelectorAll('.doc').forEach(b => b.onclick = () => {
     const p = S.people.find(x => x.key === b.dataset.k), t = b.dataset.t, d = p.docs[t];
-    if (d.status === 'ผ่าน' && !d.manual) { toast('เอกสารนี้ผ่านจากไฟล์แล้ว'); return; }
+    if (d.status === 'ผ่าน' && !d.manual) { openPerson(p.key); return; }
     const now = !d.manual;
     if (!confirm((now ? 'บันทึกว่า "รับ' : 'ยกเลิกการรับ') + S.init.types[t] + 'ตัวจริงแล้ว" ของ ' + p.name + ' ?')) return;
     call('api_setAtt', code, p.key, p.name, S.init.manual + t, now).then(() => { toast('บันทึกแล้ว'); loadPeople(); });
   });
 }
+
+async function openPerson(key) {
+  if (!key) return;
+  $('#pv').classList.remove('hide'); $('#pvBody').innerHTML = '<div class="spin"></div>';
+  let p;
+  try { p = await call('api_person', key); } catch (e) { $('#pv').classList.add('hide'); return; }
+  const T = S.init.types, byType = {};
+  p.files.forEach(f => { const k = Object.keys(T).find(t => T[t] === f.type) || 'other'; (byType[k] = byType[k] || []).push(f); });
+  const fileRow = (f, i) => `<div class="fr"><span class="badge b-${esc(f.result)}">${esc(f.result)}</span>
+      <span class="grow">${esc(f.fileName || f.type)}<br><span class="small muted">ส่ง ${esc(f.sent || '-')} · ${esc(f.source || '')}${f.slot && f.slot !== f.type ? ' · แนบในช่อง ' + esc(f.slot) : ''}${f.reviewer ? ' · ตรวจโดย ' + esc(f.reviewer) : ''}${f.note ? ' · ' + esc(f.note) : ''}</span></span>
+      <button class="ghost pvsee" data-i="${i}">ดูไฟล์</button><a class="small" target="_blank" href="${'https:/' + '/drive.google.com/file/d/' + esc(f.copyId || f.srcId) + '/view'}">เปิดใน Drive ↗</a>
+      <div class="pvimg" id="pvimg${i}" style="flex-basis:100%"></div></div>`;
+  const all = p.files; let idx = 0; const idOf = f => all.indexOf(f);
+  const cards = p.req.map(k => {
+    const d = p.docs[k], fs = byType[k] || [];
+    return `<div class="dc"><h4>${esc(T[k])} <span class="badge b-${esc(d.status)}">${esc(d.status)}</span>
+      ${d.from ? '<span class="small muted">(' + esc(d.from) + ')</span>' : ''}</h4>
+      ${d.why && d.status !== 'ผ่าน' ? '<div class="small" style="color:#a61b1b">เหตุผล: ' + esc(d.why) + '</div>' : ''}
+      ${fs.length ? fs.map(f => fileRow(f, idOf(f))).join('') : '<div class="small muted">ไม่มีไฟล์ในระบบ' + (d.status === 'ผ่าน' ? ' (ผ่านจากการติ๊กในชีตหรือรับตัวจริง)' : '') + '</div>'}</div>`;
+  }).join('');
+  const other = Object.keys(byType).filter(k => p.req.indexOf(k) < 0).map(k => byType[k]).flat();
+  $('#pvBody').innerHTML = `<h2>${esc(p.name)}</h2>
+    <div class="muted">${esc(p.code)} · ${esc(p.title)}${p.phone ? ' · ' + esc(p.phone) : ''}</div>
+    <div style="margin:8px 0"><span class="badge ${p.complete ? 'b-ผ่าน' : 'b-รอตรวจ'}">${p.complete ? 'เอกสารครบ' : 'เอกสารยังไม่ครบ'}</span>
+      ${p.days.length ? ' <span class="small muted">เข้าอบรม ' + p.nd + '/' + p.days.length + ' วัน</span>' : ''}</div>
+    ${cards}
+    ${other.length ? '<div class="dc"><h4>ไฟล์อื่น / ไม่ใช่เอกสาร</h4>' + other.map(f => fileRow(f, idOf(f))).join('') + '</div>' : ''}
+    <button id="pvRev" style="margin-top:8px">ตรวจไฟล์ของคนนี้ในหน้าตรวจเอกสาร</button>`;
+  $('#pvBody').querySelectorAll('.pvsee').forEach(b => b.onclick = async () => {
+    const f = all[+b.dataset.i], box = $('#pvimg' + b.dataset.i);
+    if (box.innerHTML) { box.innerHTML = ''; return; }
+    box.innerHTML = '<div class="spin"></div>';
+    const r = await fetchPreview(f.copyId || f.srcId);
+    box.innerHTML = r.data ? `<img src="data:${r.mime};base64,${r.data}">` : `<iframe src="${'https:/' + '/drive.google.com/file/d/' + esc(f.copyId || f.srcId) + '/preview'}" style="width:100%;height:70vh;border:0"></iframe>`;
+  });
+  $('#pvRev').onclick = () => { $('#pv').classList.add('hide'); $('#fRound').value = p.code; $('#fType').value = ''; $('#fStatus').value = 'ทั้งหมด'; $('#fQ').value = p.name; S.queue = []; showTab('review'); loadQueue(); };
+}
+$('#pvClose').onclick = () => $('#pv').classList.add('hide');
+$('#pv').onclick = e => { if (e.target.id === 'pv') $('#pv').classList.add('hide'); };
+document.addEventListener('keydown', e => { if (e.key === 'Escape') $('#pv').classList.add('hide'); });
 $('#pRound').onchange = loadPeople;
 $('#pItem').onchange = renderPeople;
 $('#pQ').oninput = renderPeople;
