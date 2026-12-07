@@ -117,6 +117,12 @@ th{position:sticky;top:0;background:#eef3ef;z-index:1;font-size:13px}
 #pv .fr .grow{flex:1;min-width:160px}
 #pv .pvimg{margin-top:8px;text-align:center}#pv .pvimg img{max-width:100%;border:1px solid var(--line);border-radius:6px}
 .lnk{color:var(--brand,#1b4332);text-decoration:underline;cursor:pointer}
+
+.ib{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:8px 0;background:#fff}
+.ib .h{display:flex;gap:8px;flex-wrap:wrap;align-items:center;font-size:13px;color:#555}
+.ib .t{white-space:pre-wrap;margin:6px 0;font-size:15px}
+.ib textarea{width:100%;box-sizing:border-box}
+.ib .row{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
 </style>
 
 </head>
@@ -127,6 +133,7 @@ th{position:sticky;top:0;background:#eef3ef;z-index:1;font-size:13px}
     <button data-tab="dash" class="on">ภาพรวม</button>
     <button data-tab="review">ตรวจเอกสาร</button>
     <button data-tab="people">ผู้เข้าอบรม / เช็กชื่อ</button>
+    <button data-tab="inbox">ข้อความ LINE</button>
     <button data-tab="report">รายงาน</button>
   </nav>
   <div class="tools">
@@ -177,6 +184,15 @@ th{position:sticky;top:0;background:#eef3ef;z-index:1;font-size:13px}
     <div class="tablewrap"><table id="pTable"></table></div>
   </section>
 
+  <section id="inbox" class="tab">
+    <div class="card wide">
+      <h3>ข้อความจาก LINE ที่รอเจ้าหน้าที่</h3>
+      <p class="muted small">ข้อความที่ผู้ใช้พิมพ์ถึงเจ้าหน้าที่ หรือที่บอตตอบไม่ได้ ตอบจากหน้านี้ได้เลย ระบบจะส่งทาง LINE ให้ผู้ใช้ (ใช้โควตาข้อความ 1 ข้อความต่อการตอบ)</p>
+      <label class="small"><input type="checkbox" id="ibAll"> แสดงรายการที่ตอบแล้ว</label>
+      <div id="ibFails"></div>
+      <div id="ibList"><div class="muted">กำลังโหลด…</div></div>
+    </div>
+  </section>
   <section id="report" class="tab">
     <div class="card wide">
       <h3>ส่งออกรายงานสำหรับ BOI</h3>
@@ -237,6 +253,7 @@ function showTab(t) {
   if (t === 'dash') loadDash();
   if (t === 'review' && !S.queue.length) loadQueue();
   if (t === 'people') loadPeople();
+  if (t === 'inbox') loadInbox();
 }
 
 async function loadDash() {
@@ -559,6 +576,38 @@ async function openPerson(key) {
 $('#pvClose').onclick = () => $('#pv').classList.add('hide');
 $('#pv').onclick = e => { if (e.target.id === 'pv') $('#pv').classList.add('hide'); };
 document.addEventListener('keydown', e => { if (e.key === 'Escape') $('#pv').classList.add('hide'); });
+
+async function loadInbox() {
+  const d = await call('api_inbox', $('#ibAll').checked);
+  const tabBtn = document.querySelector('#tabs button[data-tab="inbox"]');
+  const open = d.msgs.filter(m => m.status === 'ยังไม่ตอบ').length;
+  tabBtn.textContent = 'ข้อความ LINE' + (open ? ' (' + open + ')' : '');
+  $('#ibFails').innerHTML = d.fails.length ? `<h4 style="margin:14px 0 4px">ยืนยันตัวตนไม่สำเร็จ ${d.fails.length} ครั้ง</h4><p class="small muted">ชื่อหรือเบอร์ที่พิมพ์ไม่ตรงกับรายชื่อ ตรวจแล้วกด "ยืนยันให้" ที่คนที่ถูกต้อง</p>` +
+    d.fails.map((f, i) => `<div class="ib"><div class="h"><b>${esc(f.name)}</b> · เบอร์ที่พิมพ์ ${esc(f.phone)} · ${esc(f.at)}</div>
+      <div class="row"><input id="sf${i}" placeholder="ค้นหาชื่อในรายชื่อ" value="${esc(f.name)}"><button class="ghost" data-i="${i}" data-act="find">ค้นหา</button></div><div id="sr${i}"></div></div>`).join('') : '';
+  $('#ibFails').querySelectorAll('button[data-act="find"]').forEach(b => b.onclick = async () => {
+    const i = +b.dataset.i, f = d.fails[i], q = $('#sf' + i).value.trim().replace(/\s+/g, '');
+    const hits = [];
+    for (const r of S.init.rounds) { if (!S.pp) S.pp = {}; if (!S.pp[r.code]) S.pp[r.code] = await call('api_people', r.code);
+      S.pp[r.code].forEach(p => { if (p.name.replace(/\s+/g, '').indexOf(q) >= 0) hits.push(p); }); }
+    $('#sr' + i).innerHTML = hits.length ? hits.slice(0, 8).map(p => `<div class="row small">${esc(p.key.split('|')[0])} · <b>${esc(p.name)}</b> · เบอร์ในรายชื่อ ${esc(p.phone)} <button data-k="${esc(p.key)}">ยืนยันให้</button></div>`).join('') : '<div class="small muted">ไม่พบชื่อนี้ในรายชื่อ</div>';
+    $('#sr' + i).querySelectorAll('button').forEach(x => x.onclick = async () => {
+      if (!confirm('ยืนยันว่า LINE นี้เป็นของ ' + x.parentElement.querySelector('b').textContent + ' ?')) return;
+      await call('api_staffLink', x.dataset.k, f.uid); toast('ยืนยันตัวตนแล้ว ระบบแจ้งทาง LINE ให้ผู้ใช้'); loadInbox();
+    });
+  });
+  $('#ibList').innerHTML = d.msgs.length ? d.msgs.map((m, i) => `<div class="ib"><div class="h"><b>${esc(m.who || 'ยังไม่ยืนยันตัวตน')}</b>${m.code ? ' · ' + esc(m.code) : ''} · ${esc(m.at)} · <span class="badge ${m.status === 'ยังไม่ตอบ' ? 'b-รอตรวจ' : 'b-ผ่าน'}">${esc(m.status)}</span> <span class="small muted">${esc(m.kind)}</span></div>
+      <div class="t">${esc(m.text)}</div>
+      ${m.reply ? `<div class="small muted">ตอบโดย ${esc(m.by)}: ${esc(m.reply)}</div>` : `<textarea id="ir${i}" rows="2" placeholder="พิมพ์คำตอบ"></textarea>
+      <div class="row"><button class="primary" data-i="${i}" data-act="send">ส่งคำตอบทาง LINE</button><button class="ghost" data-i="${i}" data-act="close">ปิดโดยไม่ตอบ</button></div>`}</div>`).join('') : '<div class="muted">ไม่มีข้อความค้าง 🎉</div>';
+  $('#ibList').querySelectorAll('button').forEach(b => b.onclick = async () => {
+    const m = d.msgs[+b.dataset.i], text = b.dataset.act === 'send' ? $('#ir' + b.dataset.i).value.trim() : '';
+    if (b.dataset.act === 'send' && !text) { toast('พิมพ์คำตอบก่อน', true); return; }
+    b.disabled = true;
+    try { await call('api_inboxReply', m.row, m.uid, text); toast(text ? 'ส่งแล้ว' : 'ปิดแล้ว'); loadInbox(); } finally { b.disabled = false; }
+  });
+}
+$('#ibAll').onchange = loadInbox;
 $('#pRound').onchange = loadPeople;
 $('#pItem').onchange = renderPeople;
 $('#pQ').oninput = renderPeople;
