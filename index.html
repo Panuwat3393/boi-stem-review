@@ -190,6 +190,7 @@ th{position:sticky;top:0;background:#eef3ef;z-index:1;font-size:13px}
       <p class="muted small">ข้อความที่ผู้ใช้พิมพ์ถึงเจ้าหน้าที่ หรือที่บอตตอบไม่ได้ ตอบจากหน้านี้ได้เลย ระบบจะส่งทาง LINE ให้ผู้ใช้ (ใช้โควตาข้อความ 1 ข้อความต่อการตอบ)</p>
       <label class="small"><input type="checkbox" id="ibAll"> แสดงรายการที่ตอบแล้ว</label>
       <div id="ibFails"></div>
+      <div id="ibDups"></div>
       <div id="ibList"><div class="muted">กำลังโหลด…</div></div>
     </div>
   </section>
@@ -253,7 +254,7 @@ function showTab(t) {
   if (t === 'dash') loadDash();
   if (t === 'review' && !S.queue.length) loadQueue();
   if (t === 'people') loadPeople();
-  if (t === 'inbox') loadInbox();
+  if (t === 'inbox') { loadInbox(); loadDups(); }
 }
 
 async function loadDash() {
@@ -607,7 +608,14 @@ async function loadInbox() {
     try { await call('api_inboxReply', m.row, m.uid, text); toast(text ? 'ส่งแล้ว' : 'ปิดแล้ว'); loadInbox(); } finally { b.disabled = false; }
   });
 }
+async function loadDups() {
+  const d = await call('api_duplicates');
+  $('#ibDups').innerHTML = d.length ? `<h4 style="margin:14px 0 4px">รายชื่อที่อาจซ้ำ ${d.length} กลุ่ม</h4><p class="small muted">ตรวจว่าเป็นคนเดียวกันหรือไม่ คลิกชื่อเพื่อดูเอกสารของแต่ละรายการ</p>` +
+    d.map(g => `<div class="ib"><div class="h">${esc(g.why)}</div>${g.people.map(p => `<div class="small"><span class="lnk pdup" data-k="${esc(p.key)}">${esc(p.name)}</span> · ${esc(p.code)} · ${esc(p.phone || 'ไม่มีเบอร์')} · <span class="muted">${esc(p.src)}</span></div>`).join('')}</div>`).join('') : '';
+  $('#ibDups').querySelectorAll('.pdup').forEach(x => x.onclick = () => openPerson(x.dataset.k));
+}
 $('#ibAll').onchange = loadInbox;
+
 $('#pRound').onchange = loadPeople;
 $('#pItem').onchange = renderPeople;
 $('#pQ').oninput = renderPeople;
