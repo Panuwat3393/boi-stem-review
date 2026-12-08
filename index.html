@@ -123,6 +123,16 @@ th{position:sticky;top:0;background:#eef3ef;z-index:1;font-size:13px}
 .ib .t{white-space:pre-wrap;margin:6px 0;font-size:15px}
 .ib textarea{width:100%;box-sizing:border-box}
 .ib .row{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+
+.ov{margin-bottom:14px}.ov h3{margin:0 0 6px}
+.ovk{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:8px 0 12px}
+.ovk div{background:var(--green2);border-radius:10px;padding:10px 12px}.ovk b{display:block;font-size:24px}.ovk span{font-size:13px;color:var(--muted)}
+.ovt{width:100%;border-collapse:collapse;font-size:14px}.ovt th,.ovt td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+.ovt th{background:#f3f6f4;font-weight:600}.ovt tr.sub td{background:#fafcfb;font-weight:700}
+.pb{position:relative;height:14px;background:#eef2ef;border-radius:7px;min-width:120px;overflow:hidden}.pb i{position:absolute;left:0;top:0;bottom:0;border-radius:7px}
+.pb .a{background:#b7e1cd}.pb .c{background:#3c9a6b}.pb em{position:absolute;right:6px;top:-2px;font-size:11px;font-style:normal;color:#234}
+.flag{display:inline-block;background:#fde2c4;color:#8a4b00;border-radius:6px;padding:0 6px;font-size:12px;margin-left:4px;cursor:pointer}
+.dg{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:8px 0;background:#fff}.dg.L-สูง{border-left:5px solid #d9534f}.dg.L-กลาง{border-left:5px solid #f2c14e}.dg.L-ต่ำ{border-left:5px solid #b9c7be}
 </style>
 
 </head>
@@ -133,6 +143,7 @@ th{position:sticky;top:0;background:#eef3ef;z-index:1;font-size:13px}
     <button data-tab="dash" class="on">ภาพรวม</button>
     <button data-tab="review">ตรวจเอกสาร</button>
     <button data-tab="people">ผู้เข้าอบรม / เช็กชื่อ</button>
+    <button data-tab="dups">รายชื่อซ้ำ</button>
     <button data-tab="inbox">ข้อความ LINE</button>
     <button data-tab="report">รายงาน</button>
   </nav>
@@ -146,6 +157,7 @@ th{position:sticky;top:0;background:#eef3ef;z-index:1;font-size:13px}
 <div id="pv" class="hide"><div class="box"><button class="x" id="pvClose" title="ปิด">✕</button><div id="pvBody"></div></div></div>
 <main>
   <section id="dash" class="tab on">
+    <div id="dashOv"></div>
     <div id="dashCards" class="cards"><div class="muted">กำลังโหลด…</div></div>
   </section>
 
@@ -190,8 +202,16 @@ th{position:sticky;top:0;background:#eef3ef;z-index:1;font-size:13px}
       <p class="muted small">ข้อความที่ผู้ใช้พิมพ์ถึงเจ้าหน้าที่ หรือที่บอตตอบไม่ได้ ตอบจากหน้านี้ได้เลย ระบบจะส่งทาง LINE ให้ผู้ใช้ (ใช้โควตาข้อความ 1 ข้อความต่อการตอบ)</p>
       <label class="small"><input type="checkbox" id="ibAll"> แสดงรายการที่ตอบแล้ว</label>
       <div id="ibFails"></div>
-      <div id="ibDups"></div>
       <div id="ibList"><div class="muted">กำลังโหลด…</div></div>
+    </div>
+  </section>
+  <section id="dups" class="tab">
+    <div class="card wide">
+      <h3>รายชื่อที่ลงทะเบียนซ้ำ / คาดว่าซ้ำ</h3>
+      <p class="muted small">ระบบตรวจทุกรอบอัตโนมัติ: ชื่อเดียวกัน, เบอร์เดียวกันแต่สะกดชื่อต่าง, ชื่อคล้ายกันมากในรอบเดียวกัน (ไม่สนใจคำนำหน้าและยศ) คลิกชื่อเพื่อดูเอกสาร แล้วกดตัดสิน ระบบไม่ลบหรือรวมรายชื่อให้เอง</p>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><select id="dpLevel"><option value="">ทุกระดับ</option><option>สูง</option><option>กลาง</option><option>ต่ำ</option></select>
+      <label class="small"><input type="checkbox" id="dpAll"> แสดงที่ตัดสินแล้ว</label></div>
+      <div id="dpList"><div class="muted">กำลังตรวจ…</div></div>
     </div>
   </section>
   <section id="report" class="tab">
@@ -254,7 +274,8 @@ function showTab(t) {
   if (t === 'dash') loadDash();
   if (t === 'review' && !S.queue.length) loadQueue();
   if (t === 'people') loadPeople();
-  if (t === 'inbox') { loadInbox(); loadDups(); }
+  if (t === 'inbox') loadInbox();
+  if (t === 'dups') loadDups();
 }
 
 async function loadDash() {
@@ -281,6 +302,7 @@ async function loadDash() {
       <div style="margin-top:10px"><button class="ghost" onclick='goReview(${JSON.stringify(r.code)})'>ตรวจไฟล์ที่รอ →</button></div></div>`;
   }).join('') || '<div class="muted">ยังไม่มีรอบที่เปิดใช้งาน (แท็บ รอบอบรม ในชีต)</div>';
   S.dash = data;
+  loadOverview(data);
 }
 function copyMissing(code) {
   const r = (S.dash || []).find(x => x.code === code); if (!r) return;
@@ -470,7 +492,7 @@ function renderPeople() {
     list.map((p, i) => {
       const v = p.items[item] === true || String(p.items[item]).toUpperCase() === 'TRUE';
       const nd = r.days.filter(d => p.items[d] === true || String(p.items[d]).toUpperCase() === 'TRUE').length;
-      return `<tr><td>${i + 1}</td><td><span class="lnk pname" data-k="${esc(p.key)}" title="ดูภาพรวมเอกสาร">${esc(p.name)}</span></td><td><button class="tg ${v ? 'yes' : ''}" data-k="${esc(p.key)}">${v ? '✓ มา' : '—'}</button></td>
+      return `<tr><td>${i + 1}</td><td><span class="lnk pname" data-k="${esc(p.key)}" title="ดูภาพรวมเอกสาร">${esc(p.name)}</span>${p.dup ? `<span class="flag" title="อาจซ้ำกับ: ${esc(p.dup.others.join(', '))}" onclick="showTab('dups')">⚠ ${p.dup.decided ? 'ซ้ำ' : 'อาจซ้ำ'}</span>` : ''}</td><td><button class="tg ${v ? 'yes' : ''}" data-k="${esc(p.key)}">${v ? '✓ มา' : '—'}</button></td>
         <td class="small opt">${esc(p.phone)}</td>
         ${keys.map(k => `<td class="opt"><span class="badge b-${esc(p.docs[k].status)} doc" data-k="${esc(p.key)}" data-t="${k}" title="คลิกเพื่อบันทึกว่ารับเอกสารตัวจริงแล้ว">${esc(p.docs[k].status)}${p.docs[k].manual ? ' (ตัวจริง)' : ''}</span></td>`).join('')}
         <td class="small">${nd}/${r.days.length}</td>${r.tests.map(t => `<td class="small opt">${esc(p.items[t.label] == null ? '' : p.items[t.label])}</td>`).join('')}</tr>`;
@@ -608,13 +630,52 @@ async function loadInbox() {
     try { await call('api_inboxReply', m.row, m.uid, text); toast(text ? 'ส่งแล้ว' : 'ปิดแล้ว'); loadInbox(); } finally { b.disabled = false; }
   });
 }
+
+async function loadOverview(data) {
+  let o; try { o = await call('api_overview'); } catch (e) { return; }
+  S.ov = o;
+  const progs = {}, add = (k, r) => { const x = progs[k] = progs[k] || { target: 0, n: 0, complete: 0, fullAtt: 0, noTarget: 0, rounds: 0 };
+    x.target += r.target || 0; x.n += r.n; x.complete += r.complete; x.fullAtt += r.fullAtt || 0; x.noTarget += r.target ? 0 : 1; x.rounds++; };
+  data.forEach(r => { add(r.program || 'อื่น ๆ', r); add('รวมทุกหลักสูตร', r); });
+  const tg = k => (o.targets[k === 'รวมทุกหลักสูตร' ? 'all' : k]) || progs[k].target;
+  const tgSrc = k => (o.targets[k === 'รวมทุกหลักสูตร' ? 'all' : k]) ? 'เป้า BOI' : 'รวมเป้ารายรอบ';
+  const pct = (v, t) => t ? Math.round(v * 100 / t) : null;
+  const bar = (n, c, t) => { if (!t) return '<span class="small muted">ยังไม่ตั้งเป้า</span>';
+    const w = v => Math.min(100, v * 100 / t); return `<div class="pb"><i class="a" style="width:${w(n)}%"></i><i class="c" style="width:${w(c)}%"></i><em>${pct(c, t)}%</em></div>`; };
+  const all = progs['รวมทุกหลักสูตร'], T = tg('รวมทุกหลักสูตร');
+  const row = (label, r, t, cls, code) => `<tr class="${cls || ''}"><td>${code ? `<b>${esc(code)}</b> ` : ''}${esc(label)}</td><td>${t || '<span class="muted">–</span>'}</td><td>${r.n}${t ? ' <span class="small muted">(' + pct(r.n, t) + '%)</span>' : ''}</td>
+    <td>${r.complete}</td><td>${r.fullAtt != null ? r.fullAtt : ''}</td><td>${bar(r.n, r.complete, t)}</td><td>${code && o.dupOpen[code] ? `<span class="flag" onclick="showTab('dups')">⚠ ${o.dupOpen[code]}</span>` : ''}</td></tr>`;
+  const prog = Object.keys(progs).filter(k => k !== 'รวมทุกหลักสูตร');
+  $('#dashOv').innerHTML = `<div class="card ov"><h3>ภาพรวมทุกรอบเทียบเป้าหมาย BOI</h3>
+    <div class="ovk"><div><b>${T || '–'}</b><span>เป้าหมาย (${tgSrc('รวมทุกหลักสูตร')})</span></div>
+      <div><b>${all.n}</b><span>ผู้ลงทะเบียน${o.mergedExtra ? ' · ไม่ซ้ำ ' + (all.n - o.mergedExtra) : ''}</span></div>
+      <div><b>${all.complete}</b><span>เอกสารครบ${T ? ' · ' + pct(all.complete, T) + '% ของเป้า' : ''}</span></div>
+      <div><b>${all.fullAtt}</b><span>เข้าอบรมครบทุกวัน</span></div>
+      <div style="background:#fde2c4;cursor:pointer" onclick="showTab('dups')"><b>${o.dupGroupsOpen}</b><span>กลุ่มรายชื่อที่อาจซ้ำ (รอตรวจ)</span></div></div>
+    <div style="overflow:auto"><table class="ovt"><thead><tr><th>รอบ / หลักสูตร</th><th>เป้า</th><th>ลงทะเบียน</th><th>เอกสารครบ</th><th>เข้าอบรมครบ</th><th>ความคืบหน้า (เอกสารครบ/เป้า)</th><th>อาจซ้ำ</th></tr></thead><tbody>
+    ${prog.map(k => row('หลักสูตร' + k, progs[k], tg(k), 'sub') + data.filter(r => (r.program || 'อื่น ๆ') === k).map(r => row(r.title, r, r.target, '', r.code)).join('')).join('')}
+    ${row('รวมทุกหลักสูตร', all, T, 'sub')}</tbody></table></div>
+    <div class="small muted" style="margin-top:6px">แถบอ่อน = ลงทะเบียน · แถบเข้ม = เอกสารครบ · ตั้งเป้ารายรอบที่ชีต แท็บ รอบอบรม คอลัมน์ เป้าหมาย · ตั้งเป้า BOI ที่แท็บ ตั้งค่า (เป้าหมาย BOI รวม / นักศึกษา / เกษตรกร)${all.noTarget ? ' · ยังไม่ตั้งเป้า ' + all.noTarget + ' รอบ' : ''}</div></div>`;
+}
 async function loadDups() {
-  const d = await call('api_duplicates');
-  $('#ibDups').innerHTML = d.length ? `<h4 style="margin:14px 0 4px">รายชื่อที่อาจซ้ำ ${d.length} กลุ่ม</h4><p class="small muted">ตรวจว่าเป็นคนเดียวกันหรือไม่ คลิกชื่อเพื่อดูเอกสารของแต่ละรายการ</p>` +
-    d.map(g => `<div class="ib"><div class="h">${esc(g.why)}</div>${g.people.map(p => `<div class="small"><span class="lnk pdup" data-k="${esc(p.key)}">${esc(p.name)}</span> · ${esc(p.code)} · ${esc(p.phone || 'ไม่มีเบอร์')} · <span class="muted">${esc(p.src)}</span></div>`).join('')}</div>`).join('') : '';
-  $('#ibDups').querySelectorAll('.pdup').forEach(x => x.onclick = () => openPerson(x.dataset.k));
+  const all = $('#dpAll').checked, d = await call('api_duplicates', all);
+  const btn = document.querySelector('#tabs button[data-tab="dups"]'), open = d.filter(g => !g.decision && g.level !== 'ต่ำ').length;
+  btn.textContent = 'รายชื่อซ้ำ' + (open ? ' (' + open + ')' : '');
+  const lv = $('#dpLevel').value, list = d.filter(g => !lv || g.level === lv);
+  $('#dpList').innerHTML = list.length ? list.map((g, i) => `<div class="dg L-${esc(g.level)}"><div class="h small"><b>ความน่าจะซ้ำ: ${esc(g.level)}</b> · ${g.why.map(esc).join(' · ')}
+      ${g.decision ? ` · <span class="badge b-ผ่าน">${esc(g.decision.decision)}</span> <span class="muted">โดย ${esc(g.decision.by)}${g.decision.note ? ' — ' + esc(g.decision.note) : ''}</span>` : ''}</div>
+    ${g.people.map(p => `<div class="small" style="margin:4px 0"><span class="lnk dpp" data-k="${esc(p.key)}">${esc(p.name)}</span> · <b>${esc(p.code)}</b> · ${esc(p.phone || 'ไม่มีเบอร์')} · <span class="muted">${esc(p.src)}</span></div>`).join('')}
+    <div class="row" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px"><input id="dn${i}" placeholder="หมายเหตุ (ไม่บังคับ)" style="flex:1;min-width:160px">
+      <button data-i="${i}" data-d="คนเดียวกัน">คนเดียวกัน</button><button class="ghost" data-i="${i}" data-d="ไม่ใช่คนเดียวกัน">ไม่ใช่คนเดียวกัน</button>${g.decision ? `<button class="ghost" data-i="${i}" data-d="ยกเลิก">ยกเลิกผล</button>` : ''}</div></div>`).join('')
+    : '<div class="muted">ไม่มีรายชื่อที่ต้องตรวจ 🎉</div>';
+  $('#dpList').querySelectorAll('.dpp').forEach(x => x.onclick = () => openPerson(x.dataset.k));
+  $('#dpList').querySelectorAll('button[data-d]').forEach(b => b.onclick = async () => {
+    const g = list[+b.dataset.i]; b.disabled = true;
+    try { await call('api_dupDecide', g.sig, b.dataset.d, $('#dn' + b.dataset.i).value.trim()); toast('บันทึกแล้ว'); loadDups(); } finally { b.disabled = false; }
+  });
 }
 $('#ibAll').onchange = loadInbox;
+$('#dpAll').onchange = loadDups; $('#dpLevel').onchange = loadDups;
 
 $('#pRound').onchange = loadPeople;
 $('#pItem').onchange = renderPeople;
