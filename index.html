@@ -133,6 +133,13 @@ th{position:sticky;top:0;background:#eef3ef;z-index:1;font-size:13px}
 .pb .a{background:#b7e1cd}.pb .c{background:#3c9a6b}.pb em{position:absolute;right:6px;top:-2px;font-size:11px;font-style:normal;color:#234}
 .flag{display:inline-block;background:#fde2c4;color:#8a4b00;border-radius:6px;padding:0 6px;font-size:12px;margin-left:4px;cursor:pointer}
 .dg{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:8px 0;background:#fff}.dg.L-สูง{border-left:5px solid #d9534f}.dg.L-กลาง{border-left:5px solid #f2c14e}.dg.L-ต่ำ{border-left:5px solid #b9c7be}
+
+#rmod{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:60;display:flex;align-items:center;justify-content:center}
+#rmod .box{background:#fff;border-radius:12px;padding:16px 18px;width:min(440px,94vw);box-shadow:0 10px 40px rgba(0,0,0,.25)}
+#rmod label{display:block;font-size:13px;color:var(--muted);margin:8px 0 2px}#rmod input,#rmod select{width:100%;box-sizing:border-box}
+#rmod .acts{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}#rmod .acts .sp{flex:1}
+.ed{cursor:pointer;color:var(--muted);margin-left:6px;font-size:13px}.ed:hover{color:var(--green)}
+button.danger{background:#fff;color:#b3261e;border:1px solid #e3b3ae}
 </style>
 
 </head>
@@ -192,6 +199,8 @@ th{position:sticky;top:0;background:#eef3ef;z-index:1;font-size:13px}
       <select id="pItem"></select>
       <input id="pQ" placeholder="ค้นหาชื่อ / เบอร์">
       <span id="pCount" class="muted"></span>
+      <button id="pAdd">+ เพิ่มรายชื่อ</button>
+      <button class="ghost" id="pWd" style="display:none"></button>
     </div>
     <div class="tablewrap"><table id="pTable"></table></div>
   </section>
@@ -480,6 +489,7 @@ async function loadPeople() {
   if (!$('#pItem').dataset.code || $('#pItem').dataset.code !== code) { opts($('#pItem'), items); $('#pItem').dataset.code = code; }
   S.people = await call('api_people', code);
   renderPeople();
+  loadWithdrawn().catch(() => {});
 }
 function renderPeople() {
   const code = $('#pRound').value, r = roundOf(code), item = $('#pItem').value, q = $('#pQ').value.trim();
@@ -492,13 +502,14 @@ function renderPeople() {
     list.map((p, i) => {
       const v = p.items[item] === true || String(p.items[item]).toUpperCase() === 'TRUE';
       const nd = r.days.filter(d => p.items[d] === true || String(p.items[d]).toUpperCase() === 'TRUE').length;
-      return `<tr><td>${i + 1}</td><td><span class="lnk pname" data-k="${esc(p.key)}" title="ดูภาพรวมเอกสาร">${esc(p.name)}</span>${p.dup ? `<span class="flag" title="อาจซ้ำกับ: ${esc(p.dup.others.join(', '))}" onclick="showTab('dups')">⚠ ${p.dup.decided ? 'ซ้ำ' : 'อาจซ้ำ'}</span>` : ''}</td><td><button class="tg ${v ? 'yes' : ''}" data-k="${esc(p.key)}">${v ? '✓ มา' : '—'}</button></td>
+      return `<tr><td>${i + 1}</td><td><span class="lnk pname" data-k="${esc(p.key)}" title="ดูภาพรวมเอกสาร">${esc(p.name)}</span><span class="ed" data-k="${esc(p.key)}" title="แก้ไข / ย้ายรอบ / ถอนรายชื่อ">✎</span>${p.dup ? `<span class="flag" title="อาจซ้ำกับ: ${esc(p.dup.others.join(', '))}" onclick="showTab('dups')">⚠ ${p.dup.decided ? 'ซ้ำ' : 'อาจซ้ำ'}</span>` : ''}</td><td><button class="tg ${v ? 'yes' : ''}" data-k="${esc(p.key)}">${v ? '✓ มา' : '—'}</button></td>
         <td class="small opt">${esc(p.phone)}</td>
         ${keys.map(k => `<td class="opt"><span class="badge b-${esc(p.docs[k].status)} doc" data-k="${esc(p.key)}" data-t="${k}" title="คลิกเพื่อบันทึกว่ารับเอกสารตัวจริงแล้ว">${esc(p.docs[k].status)}${p.docs[k].manual ? ' (ตัวจริง)' : ''}</span></td>`).join('')}
         <td class="small">${nd}/${r.days.length}</td>${r.tests.map(t => `<td class="small opt">${esc(p.items[t.label] == null ? '' : p.items[t.label])}</td>`).join('')}</tr>`;
     }).join('') + '</tbody>';
   bindDocs(code);
   $('#pTable').querySelectorAll('.pname').forEach(n => n.onclick = () => openPerson(n.dataset.k));
+  $('#pTable').querySelectorAll('.ed').forEach(n => n.onclick = () => rosterModal(S.people.find(x => x.key === n.dataset.k)));
   if (item === S.init.receipt) $('#pTable').querySelectorAll('.tg').forEach(b => b.textContent = b.classList.contains('yes') ? '✓ รับแล้ว' : '—');
   $('#pTable').querySelectorAll('.tg').forEach(b => b.onclick = () => {
     const p = S.people.find(x => x.key === b.dataset.k), now = !(p.items[item] === true || String(p.items[item]).toUpperCase() === 'TRUE');
@@ -674,6 +685,51 @@ async function loadDups() {
     try { await call('api_dupDecide', g.sig, b.dataset.d, $('#dn' + b.dataset.i).value.trim()); toast('บันทึกแล้ว'); loadDups(); } finally { b.disabled = false; }
   });
 }
+
+function rosterModal(p) {
+  const code = $('#pRound').value, add = !p, rs = S.init.rounds.filter(r => r.program === roundOf(code).program);
+  const m = document.createElement('div'); m.id = 'rmod';
+  m.innerHTML = `<div class="box"><h3 style="margin:0">${add ? 'เพิ่มรายชื่อในรอบ ' + esc(code) : 'แก้ไขรายชื่อ'}</h3>
+    <label>ชื่อ-สกุล (ไม่ต้องใส่คำนำหน้า)</label><input id="rmName" value="${esc(p ? p.name : '')}">
+    <label>เบอร์โทรศัพท์</label><input id="rmPhone" inputmode="tel" value="${esc(p ? String(p.phone || '').replace(/^(\d{9})$/, '0$1') : '')}">
+    <label>รอบอบรม</label><select id="rmCode">${rs.map(r => `<option value="${esc(r.code)}" ${r.code === code ? 'selected' : ''}>${esc(r.code)} · ${esc(r.title)}</option>`).join('')}</select>
+    <label>หมายเหตุ (เช่น ขอย้ายรอบทางโทรศัพท์)</label><input id="rmNote">
+    <div class="small muted" style="margin-top:8px">${add ? 'ผู้ที่เพิ่มจะยืนยันตัวตนทาง LINE ด้วยชื่อและเบอร์นี้ได้ทันที' : 'ถ้าเปลี่ยนชื่อหรือย้ายรอบ เอกสารที่ส่งแล้ว ผลตรวจ การเช็กชื่อ และบัญชี LINE จะย้ายตามไปด้วย'}</div>
+    <div class="acts">${add ? '' : '<button class="danger" id="rmDel">ถอนรายชื่อ</button>'}<span class="sp"></span><button class="ghost" id="rmX">ยกเลิก</button><button id="rmOk">บันทึก</button></div></div>`;
+  document.body.appendChild(m);
+  const close = () => m.remove();
+  $('#rmX').onclick = close; m.onclick = e => { if (e.target === m) close(); };
+  const save = async (action) => {
+    const o = { action, key: p ? p.key : '', code: $('#rmCode').value, name: $('#rmName').value.trim(), phone: $('#rmPhone').value.trim(), note: $('#rmNote').value.trim() };
+    if (action === 'ถอน' && !confirm('ถอน ' + p.name + ' ออกจากรอบ ' + code + ' ?\n(คืนรายชื่อได้ภายหลังจากปุ่ม "รายชื่อที่ถอน")')) return;
+    m.querySelectorAll('button').forEach(b => b.disabled = true);
+    try {
+      await call('api_rosterSave', o);
+      toast(action === 'เพิ่ม' ? 'เพิ่มรายชื่อแล้ว' : action === 'ถอน' ? 'ถอนรายชื่อแล้ว' : (o.code !== code ? 'ย้ายไปรอบ ' + o.code + ' แล้ว' : 'บันทึกแล้ว'));
+      close(); loadPeople(); loadWithdrawn();
+    } catch (e) { m.querySelectorAll('button').forEach(b => b.disabled = false); }
+  };
+  $('#rmOk').onclick = () => save(add ? 'เพิ่ม' : 'แก้ไข');
+  if (!add) $('#rmDel').onclick = () => save('ถอน');
+  $('#rmName').focus();
+}
+async function loadWithdrawn() {
+  const code = $('#pRound').value; if (!code) return;
+  const w = await call('api_rosterWithdrawn', code); S.withdrawn = w;
+  $('#pWd').textContent = 'รายชื่อที่ถอน (' + w.length + ')'; $('#pWd').style.display = w.length ? '' : 'none';
+}
+function showWithdrawn() {
+  const w = S.withdrawn || [], m = document.createElement('div'); m.id = 'rmod';
+  m.innerHTML = `<div class="box"><h3 style="margin:0 0 8px">รายชื่อที่ถอนจากรอบ ${esc($('#pRound').value)}</h3>${w.map(x => `<div class="small" style="padding:6px 0;border-bottom:1px solid var(--line)">
+    <b>${esc(x.name)}</b> · ${esc(x.phone || '-')}<br><span class="muted">${esc(x.note || '')} โดย ${esc(x.by)} ${esc(x.at)}</span>
+    <button class="ghost" style="float:right" data-k="${esc(x.key)}">คืนรายชื่อ</button></div>`).join('') || '<div class="muted">ไม่มี</div>'}
+    <div class="acts"><span class="sp"></span><button class="ghost" id="rmX">ปิด</button></div></div>`;
+  document.body.appendChild(m);
+  $('#rmX').onclick = () => m.remove();
+  m.querySelectorAll('button[data-k]').forEach(b => b.onclick = async () => { b.disabled = true; toast(await call('api_rosterRestore', b.dataset.k)); await call('api_sync').catch(() => {}); m.remove(); loadPeople(); loadWithdrawn(); });
+}
+$('#pAdd').onclick = () => rosterModal(null);
+$('#pWd').onclick = showWithdrawn;
 $('#ibAll').onchange = loadInbox;
 $('#dpAll').onchange = loadDups; $('#dpLevel').onchange = loadDups;
 
