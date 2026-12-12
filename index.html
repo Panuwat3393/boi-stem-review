@@ -200,6 +200,8 @@ button.danger{background:#fff;color:#b3261e;border:1px solid #e3b3ae}
       <input id="pQ" placeholder="ค้นหาชื่อ / เบอร์">
       <span id="pCount" class="muted"></span>
       <button id="pAdd">+ เพิ่มรายชื่อ</button>
+      <button class="ghost" id="pX1" title="ดาวน์โหลดรายชื่อรอบที่เลือกเป็น Excel">⬇ Excel รอบนี้</button>
+      <button class="ghost" id="pXall" title="ดาวน์โหลดรายชื่อทุกรอบ แยกแท็บตามรอบ พร้อมแท็บสรุป">⬇ Excel ทุกรอบ</button>
       <button class="ghost" id="pWd" style="display:none"></button>
     </div>
     <div class="tablewrap"><table id="pTable"></table></div>
@@ -728,7 +730,50 @@ function showWithdrawn() {
   $('#rmX').onclick = () => m.remove();
   m.querySelectorAll('button[data-k]').forEach(b => b.onclick = async () => { b.disabled = true; toast(await call('api_rosterRestore', b.dataset.k)); await call('api_sync').catch(() => {}); m.remove(); loadPeople(); loadWithdrawn(); });
 }
+
+async function loadXLSX() {
+  if (window.XLSX) return;
+  await new Promise((ok, bad) => { const s = document.createElement('script'); s.src = 'https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js'; s.onload = ok; s.onerror = () => bad(new Error('โหลดตัวสร้าง Excel ไม่ได้ ตรวจสอบอินเทอร์เน็ต')); document.head.appendChild(s); });
+}
+async function exportRoster(all) {
+  const code = all ? '' : $('#pRound').value, btn = all ? $('#pXall') : $('#pX1'), old = btn.textContent;
+  btn.disabled = true; btn.textContent = 'กำลังสร้าง…';
+  try {
+    const [d] = await Promise.all([call('api_exportRoster', code), loadXLSX()]);
+    const wb = XLSX.utils.book_new(), T = d.types;
+    const yes = v => v ? '✓' : '';
+    const sheetOf = (rows, rd) => {
+      const days = rd ? rd.days : [];
+      const head = ['ลำดับ'].concat(rd ? [] : ['รหัสรอบ', 'รอบอบรม'], ['ชื่อ-สกุล', 'เบอร์โทร'], T.map(t => t.label), ['เอกสารครบ', 'เหตุที่ไม่ผ่าน'],
+        days.map(x => 'เช็กชื่อ ' + x), days.length ? ['เข้าอบรม (วัน)'] : [], ['ใบสำคัญรับเงิน', 'ยืนยันตัวตน LINE', 'รายชื่อซ้ำ', 'ที่มา']);
+      const body = rows.map((p, i) => [i + 1].concat(rd ? [] : [p.code, p.title], [p.name, p.phone], T.map(t => p.docs[t.k]), [p.complete ? 'ครบ' : 'ไม่ครบ', p.why],
+        days.length ? p.days.map(yes) : [], days.length ? [p.days.filter(Boolean).length + '/' + days.length] : [], [yes(p.receipt), yes(p.line), p.dup, p.src]));
+      const ws = XLSX.utils.aoa_to_sheet([head].concat(body));
+      ws['!cols'] = head.map(h => ({ wch: /ชื่อ-สกุล|รอบอบรม/.test(h) ? 30 : /เหตุ|ซ้ำ|ที่มา/.test(h) ? 40 : h === 'ลำดับ' ? 6 : 14 }));
+      ws['!autofilter'] = { ref: XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: body.length, c: head.length - 1 } }) };
+      ws['!freeze'] = { xSplit: 0, ySplit: 1 }; ws['!views'] = [{ state: 'frozen', ySplit: 1 }];
+      const pc = head.indexOf('เบอร์โทร'); body.forEach((_, i) => { const c = ws[XLSX.utils.encode_cell({ r: i + 1, c: pc })]; if (c) { c.t = 's'; c.z = '@'; } });
+      return ws;
+    };
+    const sum = [['รหัสรอบ', 'รอบอบรม', 'หลักสูตร', 'เป้าหมาย', 'ลงทะเบียน'].concat(T.map(t => t.label + ' ผ่าน'), ['เอกสารครบ', 'ยืนยันตัวตน LINE', 'รายชื่ออาจซ้ำ'])];
+    d.rounds.forEach(r => { const rs = d.rows.filter(p => p.code === r.code);
+      sum.push([r.code, r.title, r.program, r.target || '', rs.length].concat(T.map(t => rs.filter(p => /^ผ่าน/.test(p.docs[t.k])).length),
+        [rs.filter(p => p.complete).length, rs.filter(p => p.line).length, rs.filter(p => p.dup).length])); });
+    if (d.rounds.length > 1) sum.push(['รวม', '', '', d.rounds.reduce((s, r) => s + (r.target || 0), 0), d.rows.length].concat(T.map(t => d.rows.filter(p => /^ผ่าน/.test(p.docs[t.k])).length),
+      [d.rows.filter(p => p.complete).length, d.rows.filter(p => p.line).length, d.rows.filter(p => p.dup).length]));
+    sum.push([], ['ข้อมูล ณ ' + d.at + ' · ส่งออกโดย ' + (S.init.user || '')]);
+    const ws0 = XLSX.utils.aoa_to_sheet(sum); ws0['!cols'] = sum[0].map((h, i) => ({ wch: i === 1 ? 45 : 14 }));
+    XLSX.utils.book_append_sheet(wb, ws0, 'สรุป');
+    if (d.rounds.length > 1) XLSX.utils.book_append_sheet(wb, sheetOf(d.rows, null), 'ทุกรอบ');
+    d.rounds.forEach(r => XLSX.utils.book_append_sheet(wb, sheetOf(d.rows.filter(p => p.code === r.code), r), r.code.slice(0, 31)));
+    const ts = d.at.replace(/[^\d]/g, '').slice(0, 12);
+    XLSX.writeFile(wb, 'รายชื่อ_BOI_STEM_' + (code || 'ทุกรอบ') + '_' + ts + '.xlsx');
+    toast('ดาวน์โหลดแล้ว ' + d.rows.length + ' รายชื่อ');
+  } catch (e) { toast(e.message || String(e), true); } finally { btn.disabled = false; btn.textContent = old; }
+}
 $('#pAdd').onclick = () => rosterModal(null);
+$('#pX1').onclick = () => exportRoster(false);
+$('#pXall').onclick = () => exportRoster(true);
 $('#pWd').onclick = showWithdrawn;
 $('#ibAll').onchange = loadInbox;
 $('#dpAll').onchange = loadDups; $('#dpLevel').onchange = loadDups;
