@@ -257,7 +257,7 @@ button.danger{background:#fff;color:#b3261e;border:1px solid #e3b3ae}
       <p class="muted small">ข้อความที่ผู้ใช้พิมพ์ถึงเจ้าหน้าที่ หรือที่บอตตอบไม่ได้ ตอบจากหน้านี้ได้เลย ระบบจะส่งทาง LINE ให้ผู้ใช้ (ใช้โควตาข้อความ 1 ข้อความต่อการตอบ) · กดปุ่มข้อความสำเร็จรูปเพื่อเติมคำตอบ แก้ไขได้ก่อนส่ง · กด Ctrl+Enter เพื่อส่ง</p>
       <div class="pbar"><label class="small"><input type="checkbox" id="ibAll"> แสดงรายการที่ตอบแล้ว</label>
         <label class="small">ลงท้ายข้อความสำเร็จรูป <select id="ibP"><option>ครับ</option><option>ค่ะ</option></select></label>
-        <span class="sp"></span><span id="ibUpd" class="upd" aria-live="polite"></span><button class="ghost" id="ibBank">💳 เลขบัญชีที่ได้รับ</button><button class="ghost" id="ibRef">⟳ รีเฟรช</button></div>
+        <span class="sp"></span><span id="ibUpd" class="upd" aria-live="polite"></span><button class="ghost" id="ibRef">⟳ รีเฟรช</button></div>
       <div id="ibFails"></div>
       <div id="ibList"></div>
     </div>
@@ -1181,19 +1181,6 @@ function showConflicts() {
   };
   draw(); document.body.appendChild(m);
 }
-async function showBank() {
-  const m = document.createElement('div'); m.id = 'rmod';
-  m.innerHTML = '<div class="box"><div class="muted">กำลังโหลด…</div></div>'; document.body.appendChild(m);
-  let L = []; try { L = await call('api_bankList'); } catch (e) { m.remove(); return; }
-  m.innerHTML = `<div class="box" role="dialog" aria-modal="true" style="width:min(640px,96vw)"><h3 style="margin:0 0 4px">เลขบัญชีที่ได้รับทาง LINE (${L.length})</h3>
-    <div class="small muted" style="margin-bottom:8px">ข้อมูลส่วนบุคคล ใช้เพื่อการจ่ายเงินของโครงการเท่านั้น · ข้อมูลเต็มอยู่ในชีต แท็บ "เลขบัญชีรับเงิน (LINE)"</div>
-    <div style="overflow:auto"><table class="ovt"><thead><tr><th>ชื่อ</th><th>รอบ</th><th>ธนาคาร</th><th>เลขบัญชี</th><th>เวลา</th></tr></thead><tbody>
-    ${L.map(x => `<tr><td>${esc(x.who || '-')}</td><td>${esc(x.code || '-')}</td><td>${esc(x.bank)}</td><td>${esc(x.acct)}</td><td class="small">${esc(x.at)}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">ยังไม่มี</td></tr>'}</tbody></table></div>
-    <div class="acts"><button class="ghost" id="bkCopy">คัดลอกทั้งหมด</button><span class="sp"></span><button class="ghost" id="bkX">ปิด</button></div></div>`;
-  m.querySelector('#bkX').onclick = () => m.remove();
-  m.querySelector('#bkCopy').onclick = () => navigator.clipboard.writeText(L.map(x => [x.who, x.code, x.bank, x.acct].join('\t')).join('\n')).then(() => toast('คัดลอกแล้ว ' + L.length + ' รายการ'));
-}
-$('#ibBank').onclick = showBank;
 $('#pAdd').onclick = () => rosterModal(null);
 $('#pX1').onclick = () => exportRoster(false);
 $('#pXall').onclick = () => exportRoster(true);
