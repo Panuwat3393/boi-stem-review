@@ -203,6 +203,7 @@ button.danger{background:#fff;color:#b3261e;border:1px solid #e3b3ae}
   <section id="dash" class="tab on" role="tabpanel">
     <div class="pbar"><span class="sp"></span><span id="dashUpd" class="upd" aria-live="polite"></span><button class="ghost" id="dashRef" title="โหลดตัวเลขล่าสุด">⟳ รีเฟรช</button></div>
     <div id="dashInbox"></div>
+    <div id="dashConf"></div>
     <div id="dashOv"></div>
     <div id="dashCards" class="cards"></div>
   </section>
@@ -256,7 +257,7 @@ button.danger{background:#fff;color:#b3261e;border:1px solid #e3b3ae}
       <p class="muted small">ข้อความที่ผู้ใช้พิมพ์ถึงเจ้าหน้าที่ หรือที่บอตตอบไม่ได้ ตอบจากหน้านี้ได้เลย ระบบจะส่งทาง LINE ให้ผู้ใช้ (ใช้โควตาข้อความ 1 ข้อความต่อการตอบ) · กดปุ่มข้อความสำเร็จรูปเพื่อเติมคำตอบ แก้ไขได้ก่อนส่ง · กด Ctrl+Enter เพื่อส่ง</p>
       <div class="pbar"><label class="small"><input type="checkbox" id="ibAll"> แสดงรายการที่ตอบแล้ว</label>
         <label class="small">ลงท้ายข้อความสำเร็จรูป <select id="ibP"><option>ครับ</option><option>ค่ะ</option></select></label>
-        <span class="sp"></span><span id="ibUpd" class="upd" aria-live="polite"></span><button class="ghost" id="ibRef">⟳ รีเฟรช</button></div>
+        <span class="sp"></span><span id="ibUpd" class="upd" aria-live="polite"></span><button class="ghost" id="ibBank">💳 เลขบัญชีที่ได้รับ</button><button class="ghost" id="ibRef">⟳ รีเฟรช</button></div>
       <div id="ibFails"></div>
       <div id="ibList"></div>
     </div>
@@ -379,6 +380,7 @@ function loadDash(force) {
   return S.dashP;
 }
 function renderDash(data) {
+  loadConflicts();
   const T = S.init.types;
   $('#dashCards').innerHTML = data.map(r => {
     const pct = r.n ? Math.round(r.complete * 100 / r.n) : 0;
@@ -1149,6 +1151,49 @@ async function exportRoster(all) {
     toast('ดาวน์โหลดแล้ว ' + d.rows.length + ' รายชื่อ');
   } catch (e) { toast(e.message || String(e), true); } finally { btn.disabled = false; btn.textContent = old; }
 }
+
+async function loadConflicts(force) {
+  let L;
+  if (!force && S.conf && Date.now() - S.confAt < 120000) L = S.conf;
+  else { try { L = await call('api_conflicts'); } catch (e) { return; } S.conf = L; S.confAt = Date.now(); }
+  const box = $('#dashConf'); if (!box) return;
+  if (!L.length) { box.innerHTML = ''; return; }
+  box.innerHTML = `<div class="alert" role="status"><span class="ic">⚖️</span><div><b>${L.length}</b> ผลตรวจที่ชนกัน รอตัดสิน
+    <div class="small muted">ผู้ตรวจสองคนบันทึกผลต่างกันในไฟล์เดียวกัน เลือกว่าจะใช้ผลไหน</div></div><span class="sp"></span><button class="primary" id="confOpen">ตัดสินผล →</button></div>`;
+  $('#confOpen').onclick = showConflicts;
+}
+function showConflicts() {
+  const L = S.conf || [], m = document.createElement('div'); m.id = 'rmod';
+  const draw = () => {
+    m.innerHTML = `<div class="box" role="dialog" aria-modal="true" style="width:min(640px,96vw)"><h3 style="margin:0 0 8px">ผลตรวจที่ชนกัน (${L.length})</h3>
+    ${L.map((x, i) => `<div class="small" style="padding:8px 0;border-bottom:1px solid var(--line)">
+      <b>${esc(x.name || '-')}</b> · ${esc(x.code)} · ${esc(x.type)} · <a target="_blank" rel="noopener" href="${'https:/' + '/drive.google.com/file/d/' + esc(x.file) + '/view'}">เปิดไฟล์</a><br>
+      ผลปัจจุบัน: <b>${esc(x.now ? x.now.result : '-')}</b> โดย ${esc(x.now ? x.now.reviewer : '-')}${x.now && x.now.note ? ' — ' + esc(x.now.note) : ''}<br>
+      ผลที่รอบันทึก: <b>${esc(x.result)}</b> โดย ${esc(x.by)} (${esc(x.at)})${x.note ? ' — ' + esc(x.note) : ''}
+      <div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap"><button class="ghost" data-i="${i}" data-a="ทิ้ง">คงผลปัจจุบัน</button><button data-i="${i}" data-a="ใช้ผลนี้">ใช้ผลที่รอบันทึก</button></div></div>`).join('') || '<div class="muted">ไม่มีรายการ ✓</div>'}
+    <div class="acts"><span class="sp"></span><button class="ghost" id="cfX">ปิด</button></div></div>`;
+    m.querySelector('#cfX').onclick = () => { m.remove(); loadConflicts(true); };
+    m.querySelectorAll('button[data-a]').forEach(b => b.onclick = async () => {
+      const x = L[+b.dataset.i]; m.querySelectorAll('button').forEach(y => y.disabled = true);
+      try { await call('api_conflictResolve', x.row, x.srcId, b.dataset.a); toast('บันทึกแล้ว'); const fresh = await call('api_conflicts'); L.splice(0, L.length, ...fresh); S.conf = L; } catch (e) {}
+      draw();
+    });
+  };
+  draw(); document.body.appendChild(m);
+}
+async function showBank() {
+  const m = document.createElement('div'); m.id = 'rmod';
+  m.innerHTML = '<div class="box"><div class="muted">กำลังโหลด…</div></div>'; document.body.appendChild(m);
+  let L = []; try { L = await call('api_bankList'); } catch (e) { m.remove(); return; }
+  m.innerHTML = `<div class="box" role="dialog" aria-modal="true" style="width:min(640px,96vw)"><h3 style="margin:0 0 4px">เลขบัญชีที่ได้รับทาง LINE (${L.length})</h3>
+    <div class="small muted" style="margin-bottom:8px">ข้อมูลส่วนบุคคล ใช้เพื่อการจ่ายเงินของโครงการเท่านั้น · ข้อมูลเต็มอยู่ในชีต แท็บ "เลขบัญชีรับเงิน (LINE)"</div>
+    <div style="overflow:auto"><table class="ovt"><thead><tr><th>ชื่อ</th><th>รอบ</th><th>ธนาคาร</th><th>เลขบัญชี</th><th>เวลา</th></tr></thead><tbody>
+    ${L.map(x => `<tr><td>${esc(x.who || '-')}</td><td>${esc(x.code || '-')}</td><td>${esc(x.bank)}</td><td>${esc(x.acct)}</td><td class="small">${esc(x.at)}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">ยังไม่มี</td></tr>'}</tbody></table></div>
+    <div class="acts"><button class="ghost" id="bkCopy">คัดลอกทั้งหมด</button><span class="sp"></span><button class="ghost" id="bkX">ปิด</button></div></div>`;
+  m.querySelector('#bkX').onclick = () => m.remove();
+  m.querySelector('#bkCopy').onclick = () => navigator.clipboard.writeText(L.map(x => [x.who, x.code, x.bank, x.acct].join('\t')).join('\n')).then(() => toast('คัดลอกแล้ว ' + L.length + ' รายการ'));
+}
+$('#ibBank').onclick = showBank;
 $('#pAdd').onclick = () => rosterModal(null);
 $('#pX1').onclick = () => exportRoster(false);
 $('#pXall').onclick = () => exportRoster(true);
