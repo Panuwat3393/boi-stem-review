@@ -176,6 +176,7 @@ th{position:sticky;top:0;background:#eef3ef;z-index:1;font-size:13px}
 #rmod .ferr{color:var(--redink);font-size:13px;min-height:1em;margin-top:6px}
 .ed{cursor:pointer;color:var(--muted);margin-left:4px;font-size:14px;border:0;background:none;padding:4px 8px}.ed:hover{color:var(--green)}
 button.danger{background:#fff;color:#b3261e;border:1px solid #e3b3ae}
+.pxs{color:var(--muted);margin-right:2px}.pxs.none{color:#c92a2a;font-weight:700}
 </style>
 
 </head>
@@ -706,7 +707,7 @@ function renderPeople() {
     list.map((p, i) => {
       const v = isOn(p.items[item]);
       const nd = r.days.filter(d => isOn(p.items[d])).length;
-      return `<tr><td>${i + 1}</td><td><button type="button" class="lnk pname" data-k="${esc(p.key)}" title="ดูภาพรวมเอกสาร">${esc(p.name)}</button><button type="button" class="ed" data-k="${esc(p.key)}" title="แก้ไข / ย้ายรอบ / ถอนรายชื่อ" aria-label="แก้ไข ${esc(p.name)}">✎</button>${p.dup ? `<button type="button" class="flag" title="อาจซ้ำกับ: ${esc(p.dup.others.join(', '))}" onclick="showTab('dups')">⚠ ${p.dup.decided ? 'ซ้ำ' : 'อาจซ้ำ'}</button>` : ''}</td><td><button class="tg ${v ? 'yes' : ''}" data-k="${esc(p.key)}" aria-pressed="${v}" aria-label="${esc(item)} ${esc(p.name)}">${tgLabel(v, item)}</button></td>
+      return `<tr><td>${i + 1}</td><td><button type="button" class="lnk pname" data-k="${esc(p.key)}" title="ดูภาพรวมเอกสาร">${p.prefix ? '<span class="pxs"' + (p.prefixHow === 'คาดจากเพศ' ? ' title="คาดจากเพศ — ตรวจสอบแล้วแก้ได้ที่ ✎"' : '') + '>' + esc(p.prefix) + (p.prefixHow === 'คาดจากเพศ' ? '?' : '') + '</span>' : '<span class="pxs none" title="ยังไม่มีคำนำหน้า กด ✎ เพื่อระบุ">?</span>'}${esc(p.name)}</button><button type="button" class="ed" data-k="${esc(p.key)}" title="แก้ไข / ย้ายรอบ / ถอนรายชื่อ" aria-label="แก้ไข ${esc(p.name)}">✎</button>${p.dup ? `<button type="button" class="flag" title="อาจซ้ำกับ: ${esc(p.dup.others.join(', '))}" onclick="showTab('dups')">⚠ ${p.dup.decided ? 'ซ้ำ' : 'อาจซ้ำ'}</button>` : ''}</td><td><button class="tg ${v ? 'yes' : ''}" data-k="${esc(p.key)}" aria-pressed="${v}" aria-label="${esc(item)} ${esc(p.name)}">${tgLabel(v, item)}</button></td>
         <td class="small opt">${esc(fmtPhone(p.phone))}</td>
         ${keys.map(k => `<td class="opt"><button type="button" class="badge b-${esc(p.docs[k].status)} doc" data-k="${esc(p.key)}" data-t="${k}" title="${p.docs[k].status === 'ผ่าน' && !p.docs[k].manual ? 'ดูเอกสาร' : p.docs[k].manual ? 'กดเพื่อยกเลิกการรับตัวจริง' : 'กดเพื่อบันทึกว่ารับเอกสารตัวจริงแล้ว'}">${esc(p.docs[k].status)}${p.docs[k].manual ? ' (ตัวจริง)' : ''}</button></td>`).join('')}
         <td class="small nd">${nd}/${r.days.length}</td>${r.tests.map(t => `<td class="small opt">${esc(p.items[t.label] == null ? '' : p.items[t.label])}</td>`).join('')}</tr>`;
@@ -848,7 +849,7 @@ function renderPerson(p, stale) {
       ${fs.length ? fs.map(f => fileRow(f, idOf(f))).join('') : '<div class="small muted">ไม่มีไฟล์ในระบบ' + (d.status === 'ผ่าน' ? ' (ผ่านจากการติ๊กในชีตหรือรับตัวจริง)' : ' — ถ้าได้รับเอกสารทางช่องทางอื่น กด ⬆ อัปโหลดไฟล์แทนผู้สมัคร') + '</div>'}</div>`;
   }).join('');
   const other = Object.keys(byType).filter(k => p.req.indexOf(k) < 0).map(k => byType[k]).flat();
-  $('#pvBody').innerHTML = `<h2 id="pvTitle">${esc(p.name)}</h2>
+  $('#pvBody').innerHTML = `<h2 id="pvTitle">${esc((p.prefix || '') + p.name)}</h2>
     <div class="muted">${esc(p.code)} · ${esc(p.title)}${p.phone ? ' · ' + esc(fmtPhone(p.phone)) : ''}</div>
     <div style="margin:8px 0"><span class="badge ${p.complete ? 'b-ผ่าน' : 'b-รอตรวจ'}">${p.complete ? 'เอกสารครบ' : 'เอกสารยังไม่ครบ'}</span>
       ${p.days.length ? ' <span class="small muted">เข้าอบรม ' + p.nd + '/' + p.days.length + ' วัน</span>' : ''}
@@ -1027,6 +1028,7 @@ function renderDups() {
 function rosterModal(p) {
   const code = $('#pRound').value, add = !p, rs = S.init.rounds.filter(r => r.program === roundOf(code).program);
   const m = modal(`<h3 style="margin:0">${add ? 'เพิ่มรายชื่อในรอบ ' + esc(code) : 'แก้ไขรายชื่อ'}</h3>
+    <label for="rmPx">คำนำหน้า${p && p.prefixHow === 'คาดจากเพศ' ? ' <span class="small muted">(ระบบคาดจากเพศ กรุณาตรวจสอบ)</span>' : ''}</label><select id="rmPx"><option value="">— ไม่ระบุ —</option><option>นาย</option><option>นาง</option><option>นางสาว</option><option>ว่าที่ร.ต.</option><option>ว่าที่ร.ต.หญิง</option></select>
     <label for="rmName">ชื่อ-สกุล (ไม่ต้องใส่คำนำหน้า)</label><input id="rmName" autocomplete="off" value="${esc(p ? p.name : '')}">
     <label for="rmPhone">เบอร์โทรศัพท์</label><input id="rmPhone" inputmode="tel" autocomplete="off" placeholder="เช่น 0812345678" value="${esc(p ? fmtPhone(p.phone) : '')}">
     <label for="rmCode">รอบอบรม</label><select id="rmCode">${rs.map(r => `<option value="${esc(r.code)}" ${r.code === code ? 'selected' : ''}>${esc(r.code)} · ${esc(r.title)}</option>`).join('')}</select>
@@ -1036,7 +1038,7 @@ function rosterModal(p) {
     <div class="acts">${add ? '' : '<button class="danger" id="rmDel">ถอนรายชื่อ</button>'}<span class="sp"></span><button class="ghost" id="rmX">ยกเลิก</button><button class="primary" id="rmOk">บันทึก</button></div>`);
   $('#rmX').onclick = () => m._close();
   const save = async (action) => {
-    const o = { action, key: p ? p.key : '', code: $('#rmCode').value, name: $('#rmName').value.trim().replace(/\s+/g, ' '), phone: $('#rmPhone').value.trim(), note: $('#rmNote').value.trim() };
+    const o = { action, key: p ? p.key : '', code: $('#rmCode').value, name: $('#rmName').value.trim().replace(/\s+/g, ' '), phone: $('#rmPhone').value.trim(), note: $('#rmNote').value.trim(), prefix: $('#rmPx').value };
     if (action !== 'ถอน') {
       if (o.name.split(' ').length < 2) { $('#rmErr').textContent = 'กรุณากรอกทั้งชื่อและนามสกุล เว้นวรรคระหว่างกัน'; $('#rmName').focus(); return; }
       const pd = o.phone.replace(/\D/g, '');
@@ -1060,13 +1062,15 @@ function rosterModal(p) {
   $('#rmOk').onclick = () => save(add ? 'เพิ่ม' : 'แก้ไข');
   m.querySelectorAll('input').forEach(i => i.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('#rmOk').click(); } });
   if (!add) $('#rmDel').onclick = () => save('ถอน');
+  if (p && p.prefix) $('#rmPx').value = p.prefix;
   $('#rmName').focus();
 }
 function applyRosterEdit(code, p, o, res) {
+  if (p && o.prefix !== undefined && o.action === 'แก้ไข') { p.prefix = o.prefix; p.prefixHow = o.prefix ? 'ทีมงานแก้' : ''; }
   const c = S.pc[code], list = c ? c.list : S.people, blankDocs = () => { const d = {}; Object.keys(S.init.types).forEach(k => d[k] = { status: 'ขาด', file: '', manual: false, sheet: false }); return d; };
   const target = S.pc[o.code];
   if (o.action === 'เพิ่ม') {
-    const np = { key: res.key || (o.code + '|' + o.name), name: o.name, phone: o.phone, docs: blankDocs(), items: {}, dup: null };
+    const np = { key: res.key || (o.code + '|' + o.name), name: o.name, prefix: o.prefix, prefixHow: o.prefix ? 'ทีมงานแก้' : '', phone: o.phone, docs: blankDocs(), items: {}, dup: null };
     if (o.code === code) list.push(np); else if (target) target.at = 0;
     if (c) c.at = 0;
   } else if (o.action === 'ถอน') {
@@ -1125,9 +1129,9 @@ async function exportRoster(all) {
     const yes = v => v ? '✓' : '';
     const sheetOf = (rows, rd) => {
       const days = rd ? rd.days : [];
-      const head = ['ลำดับ'].concat(rd ? [] : ['รหัสรอบ', 'รอบอบรม'], ['ชื่อ-สกุล', 'เบอร์โทร'], T.map(t => t.label), ['เอกสารครบ', 'เหตุที่ไม่ผ่าน'],
+      const head = ['ลำดับ'].concat(rd ? [] : ['รหัสรอบ', 'รอบอบรม'], ['คำนำหน้า', 'ชื่อ-สกุล', 'ชื่อ-สกุล (มีคำนำหน้า)', 'เบอร์โทร'], T.map(t => t.label), ['เอกสารครบ', 'เหตุที่ไม่ผ่าน'],
         days.map(x => 'เช็กชื่อ ' + x), days.length ? ['เข้าอบรม (วัน)'] : [], ['ใบสำคัญรับเงิน', 'ยืนยันตัวตน LINE', 'รายชื่อซ้ำ', 'ที่มา']);
-      const body = rows.map((p, i) => [i + 1].concat(rd ? [] : [p.code, p.title], [p.name, p.phone], T.map(t => p.docs[t.k]), [p.complete ? 'ครบ' : 'ไม่ครบ', p.why],
+      const body = rows.map((p, i) => [i + 1].concat(rd ? [] : [p.code, p.title], [p.prefix || '', p.name, (p.prefix || '') + p.name, p.phone], T.map(t => p.docs[t.k]), [p.complete ? 'ครบ' : 'ไม่ครบ', p.why],
         days.length ? p.days.map(yes) : [], days.length ? [p.days.filter(Boolean).length + '/' + days.length] : [], [yes(p.receipt), yes(p.line), p.dup, p.src]));
       const L = d.types.length ? 3 : 0, lc = head.length;
       T.forEach(t => { for (let j = 0; j < L; j++) head.push('ไฟล์ ' + t.label + (j ? ' (' + (j + 1) + ')' : '')); });
