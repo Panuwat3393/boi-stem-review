@@ -1135,12 +1135,12 @@ async function exportRoster(all) {
       const body = rows.map((p, i) => [i + 1].concat(rd ? [] : [p.code, p.title], [p.prefix || '', p.name, (p.prefix || '') + p.name, p.phone], T.map(t => p.docs[t.k]), [p.complete ? 'ครบ' : 'ไม่ครบ', p.why],
         days.length ? p.days.map(yes) : [], days.length ? [p.days.filter(Boolean).length + '/' + days.length] : [], [yes(p.receipt), yes(p.line), p.dup, p.src]));
       const L = d.types.length ? 3 : 0, lc = head.length;
-      T.forEach(t => { for (let j = 0; j < L; j++) head.push('ไฟล์ ' + t.label + (j ? ' (' + (j + 1) + ')' : '')); });
-      body.forEach((row, i) => T.forEach(t => { for (let j = 0; j < L; j++) row.push((rows[i].links && rows[i].links[t.k] || [])[j] ? 'เปิดไฟล์' : ''); }));
+      T.forEach(t => { for (let j = 0; j < L; j++) head.push('ลิงก์' + t.label + (j ? ' (' + (j + 1) + ')' : '')); });
+      body.forEach((row, i) => T.forEach(t => { for (let j = 0; j < L; j++) { const id = (rows[i].links && rows[i].links[t.k] || [])[j]; row.push(id ? 'https:/' + '/drive.google.com/file/d/' + id + '/view' : ''); } }));
       const ws = XLSX.utils.aoa_to_sheet([head].concat(body));
       rows.forEach((p, i) => { let c = lc; T.forEach(t => { for (let j = 0; j < L; j++, c++) { const id = (p.links && p.links[t.k] || [])[j]; if (!id) continue;
         const cell = ws[XLSX.utils.encode_cell({ r: i + 1, c })]; cell.l = { Target: 'https:/' + '/drive.google.com/file/d/' + id + '/view', Tooltip: t.label }; cell.s = { font: { color: { rgb: '0563C1' }, underline: true } }; } }); });
-      ws['!cols'] = head.map(h => ({ wch: /^ไฟล์ /.test(h) ? 12 : /ชื่อ-สกุล|รอบอบรม/.test(h) ? 30 : /เหตุ|ซ้ำ|ที่มา/.test(h) ? 40 : h === 'ลำดับ' ? 6 : 14 }));
+      ws['!cols'] = head.map(h => ({ wch: /^ลิงก์/.test(h) ? 70 : /ชื่อ-สกุล|รอบอบรม/.test(h) ? 30 : /เหตุ|ซ้ำ|ที่มา/.test(h) ? 40 : h === 'ลำดับ' ? 6 : 14 }));
       ws['!autofilter'] = { ref: XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: body.length, c: head.length - 1 } }) };
       ws['!freeze'] = { xSplit: 0, ySplit: 1 }; ws['!views'] = [{ state: 'frozen', ySplit: 1 }];
       const pc = head.indexOf('เบอร์โทร'); body.forEach((_, i) => { const c = ws[XLSX.utils.encode_cell({ r: i + 1, c: pc })]; if (c) { c.t = 's'; c.z = '@'; } });
