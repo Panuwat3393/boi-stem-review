@@ -1028,7 +1028,7 @@ function renderDups() {
 function rosterModal(p) {
   const code = $('#pRound').value, add = !p, rs = S.init.rounds.filter(r => r.program === roundOf(code).program);
   const m = modal(`<h3 style="margin:0">${add ? 'เพิ่มรายชื่อในรอบ ' + esc(code) : 'แก้ไขรายชื่อ'}</h3>
-    <label for="rmPx">คำนำหน้า${p && p.prefixHow === 'คาดจากเพศ' ? ' <span class="small muted">(ระบบคาดจากเพศ กรุณาตรวจสอบ)</span>' : ''}</label><select id="rmPx"><option value="">— ไม่ระบุ —</option><option>นาย</option><option>นาง</option><option>นางสาว</option><option>ว่าที่ร.ต.</option><option>ว่าที่ร.ต.หญิง</option></select>
+    <label for="rmPx">คำนำหน้า <span style="color:#c92a2a">*</span>${p && p.prefixHow === 'คาดจากเพศ' ? ' <span class="small muted">(ระบบคาดจากเพศ กรุณาตรวจสอบ)</span>' : ''}</label><select id="rmPx"><option value="">— ไม่ระบุ —</option><option>นาย</option><option>นาง</option><option>นางสาว</option><option>ว่าที่ร.ต.</option><option>ว่าที่ร.ต.หญิง</option></select>
     <label for="rmName">ชื่อ-สกุล (ไม่ต้องใส่คำนำหน้า)</label><input id="rmName" autocomplete="off" value="${esc(p ? p.name : '')}">
     <label for="rmPhone">เบอร์โทรศัพท์</label><input id="rmPhone" inputmode="tel" autocomplete="off" placeholder="เช่น 0812345678" value="${esc(p ? fmtPhone(p.phone) : '')}">
     <label for="rmCode">รอบอบรม</label><select id="rmCode">${rs.map(r => `<option value="${esc(r.code)}" ${r.code === code ? 'selected' : ''}>${esc(r.code)} · ${esc(r.title)}</option>`).join('')}</select>
@@ -1040,6 +1040,7 @@ function rosterModal(p) {
   const save = async (action) => {
     const o = { action, key: p ? p.key : '', code: $('#rmCode').value, name: $('#rmName').value.trim().replace(/\s+/g, ' '), phone: $('#rmPhone').value.trim(), note: $('#rmNote').value.trim(), prefix: $('#rmPx').value };
     if (action !== 'ถอน') {
+      if (!o.prefix && action !== 'ถอน' && (action === 'เพิ่ม' || !(p && p.prefix))) { $('#rmErr').textContent = 'กรุณาเลือกคำนำหน้า (นาย / นาง / นางสาว)'; $('#rmPx').focus(); return; }
       if (o.name.split(' ').length < 2) { $('#rmErr').textContent = 'กรุณากรอกทั้งชื่อและนามสกุล เว้นวรรคระหว่างกัน'; $('#rmName').focus(); return; }
       const pd = o.phone.replace(/\D/g, '');
       if (pd && !/^0\d{8,9}$/.test(pd)) { $('#rmErr').textContent = 'เบอร์โทรต้องเป็นตัวเลข 9–10 หลัก ขึ้นต้นด้วย 0'; $('#rmPhone').focus(); return; }
