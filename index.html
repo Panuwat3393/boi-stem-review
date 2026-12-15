@@ -1134,8 +1134,8 @@ async function exportRoster(all) {
         days.map(x => 'เช็กชื่อ ' + x), days.length ? ['เข้าอบรม (วัน)'] : [], ['ใบสำคัญรับเงิน', 'ยืนยันตัวตน LINE', 'รายชื่อซ้ำ', 'ที่มา']);
       const body = rows.map((p, i) => [i + 1].concat(rd ? [] : [p.code, p.title], [p.prefix || '', p.name, (p.prefix || '') + p.name, p.phone], T.map(t => p.docs[t.k]), [p.complete ? 'ครบ' : 'ไม่ครบ', p.why],
         days.length ? p.days.map(yes) : [], days.length ? [p.days.filter(Boolean).length + '/' + days.length] : [], [yes(p.receipt), yes(p.line), p.dup, p.src]));
-      const L = d.types.length ? 3 : 0, lc = head.length;
-      T.forEach(t => { for (let j = 0; j < L; j++) head.push('ลิงก์' + t.label + (j ? ' (' + (j + 1) + ')' : '')); });
+      const L = 1, lc = head.length;
+      T.forEach(t => { for (let j = 0; j < L; j++) head.push('ลิงก์' + t.label + ' (ที่ผ่าน)'); });
       body.forEach((row, i) => T.forEach(t => { for (let j = 0; j < L; j++) { const id = (rows[i].links && rows[i].links[t.k] || [])[j]; row.push(id ? 'https:/' + '/drive.google.com/file/d/' + id + '/view' : ''); } }));
       const ws = XLSX.utils.aoa_to_sheet([head].concat(body));
       rows.forEach((p, i) => { let c = lc; T.forEach(t => { for (let j = 0; j < L; j++, c++) { const id = (p.links && p.links[t.k] || [])[j]; if (!id) continue;
