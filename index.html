@@ -266,7 +266,7 @@ button.danger{background:#fff;color:#b3261e;border:1px solid #e3b3ae}
   <section id="dups" class="tab" role="tabpanel">
     <div class="card wide">
       <h3>รายชื่อที่ลงทะเบียนซ้ำ / คาดว่าซ้ำ</h3>
-      <p class="muted small">ระบบตรวจทุกรอบอัตโนมัติ: ชื่อเดียวกัน, เบอร์เดียวกันแต่สะกดชื่อต่าง, ชื่อคล้ายกันมากในรอบเดียวกัน (ไม่สนใจคำนำหน้าและยศ) คลิกชื่อเพื่อดูเอกสาร แล้วกดตัดสิน ระบบไม่ลบหรือรวมรายชื่อให้เอง</p>
+      <p class="muted small">ระบบตรวจทุกรอบอัตโนมัติ: ชื่อเดียวกัน, เบอร์เดียวกันแต่สะกดชื่อต่าง, ชื่อคล้ายกันมากในรอบเดียวกัน (ไม่สนใจคำนำหน้าและยศ) ชื่อซ้ำหรือสะกดผิดในรอบเดียวกันที่เบอร์ตรงกัน ระบบ<b>รวมเหลือคนเดียวให้อัตโนมัติ</b> (เก็บรายการที่เอกสารครบกว่า และย้ายไฟล์ไปไว้ที่คนเดียว) รายการที่เหลือในหน้านี้คือกรณีที่ระบบไม่แน่ใจ กด <b>คนเดียวกัน</b> = รวมทันที</p>
       <div class="pbar"><select id="dpLevel" aria-label="ระดับความน่าจะซ้ำ"><option value="">ทุกระดับ</option><option>สูง</option><option>กลาง</option><option>ต่ำ</option></select>
       <label class="small"><input type="checkbox" id="dpAll"> แสดงที่ตัดสินแล้ว</label><span class="sp"></span><span id="dpUpd" class="upd" aria-live="polite"></span><button class="ghost" id="dpRef">⟳ รีเฟรช</button></div>
       <div id="dpList"></div>
@@ -1015,8 +1015,9 @@ function renderDups() {
     const g = list[+b.dataset.i], dec = b.dataset.d, note = $('#dn' + b.dataset.i).value.trim();
     b.closest('.dg').querySelectorAll('button').forEach(z => z.disabled = true);
     try {
-      await call('api_dupDecide', g.sig, dec, note);
-      toast(dec === 'ยกเลิก' ? 'ยกเลิกผลแล้ว' : 'บันทึกแล้ว: ' + dec);
+      const res = await call('api_dupDecide', g.sig, dec, note);
+      toast(dec === 'ยกเลิก' ? 'ยกเลิกผลแล้ว' : res && res.keep ? 'รวมรายชื่อแล้ว เหลือ ' + res.keep.split('|')[0] + ' ' + (g.people.find(z => z.key === res.keep) || {}).name : 'บันทึกแล้ว: ' + dec);
+      if (res && res.keep) S.dp.d = S.dp.d.filter(z => z !== g);
       g.decision = dec === 'ยกเลิก' ? null : { decision: dec, note, by: S.init.user };
       if (g.decision && !S.dp.all) S.dp.d = S.dp.d.filter(z => z !== g);
       Object.values(S.pc).forEach(c => c.at = 0);
