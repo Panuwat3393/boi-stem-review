@@ -177,6 +177,9 @@ th{position:sticky;top:0;background:#eef3ef;z-index:1;font-size:13px}
 .ed{cursor:pointer;color:var(--muted);margin-left:4px;font-size:14px;border:0;background:none;padding:4px 8px}.ed:hover{color:var(--green)}
 button.danger{background:#fff;color:#b3261e;border:1px solid #e3b3ae}
 .pxs{color:var(--muted);margin-right:2px}.pxs.none{color:#c92a2a;font-weight:700}
+
+#rnd table{width:100%;border-collapse:collapse;font-size:14px}#rnd th,#rnd td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left}
+#rnd .off td{color:var(--muted)}#rmod .grid2{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
 </style>
 
 </head>
@@ -202,7 +205,7 @@ button.danger{background:#fff;color:#b3261e;border:1px solid #e3b3ae}
 <div id="pv" class="hide" role="dialog" aria-modal="true" aria-label="ภาพรวมเอกสารของผู้สมัคร"><div class="box"><button class="x" id="pvClose" title="ปิด (Esc)" aria-label="ปิด">✕</button><div id="pvBody"></div></div></div>
 <main>
   <section id="dash" class="tab on" role="tabpanel">
-    <div class="pbar"><span class="sp"></span><span id="dashUpd" class="upd" aria-live="polite"></span><button class="ghost" id="dashRef" title="โหลดตัวเลขล่าสุด">⟳ รีเฟรช</button></div>
+    <div class="pbar"><span class="sp"></span><span id="dashUpd" class="upd" aria-live="polite"></span><button class="ghost" id="dashRounds">⚙ จัดการรอบอบรม</button><button class="ghost" id="dashRef" title="โหลดตัวเลขล่าสุด">⟳ รีเฟรช</button></div>
     <div id="dashInbox"></div>
     <div id="dashConf"></div>
     <div id="dashOv"></div>
@@ -1193,6 +1196,53 @@ function showConflicts() {
   };
   draw(); document.body.appendChild(m);
 }
+
+async function showRounds() {
+  const m = document.createElement('div'); m.id = 'rmod';
+  m.innerHTML = '<div class="box" style="width:min(820px,96vw)"><div class="muted">กำลังโหลด…</div></div>'; document.body.appendChild(m);
+  let D; try { D = await call('api_roundList'); } catch (e) { m.remove(); return; }
+  const list = () => {
+    m.innerHTML = `<div class="box" id="rnd" role="dialog" aria-modal="true" style="width:min(820px,96vw)"><h3 style="margin:0 0 8px">จัดการรอบอบรม</h3>
+      <div style="overflow:auto;max-height:60vh"><table><thead><tr><th>รหัส</th><th>ชื่อรอบ</th><th>หลักสูตร</th><th>วันอบรม</th><th>เป้า</th><th>คน</th><th>LINE</th><th></th></tr></thead><tbody>
+      ${D.rounds.map((r, i) => `<tr class="${r.active ? '' : 'off'}"><td><b>${esc(r.code)}</b></td><td>${esc(r.title)}${r.active ? '' : ' <span class="small">(ปิด)</span>'}</td><td>${esc(r.program)}</td>
+        <td class="small">${r.days.length ? esc(r.days[0]) + (r.days.length > 1 ? ' – ' + esc(r.days[r.days.length - 1]) + ' (' + r.days.length + ' วัน)' : '') : '<span class="muted">ยังไม่กำหนด</span>'}</td>
+        <td>${r.target || '–'}</td><td>${r.n}</td><td>${r.lineOpen ? 'เปิด' : '–'}</td><td><button class="ghost" data-i="${i}">✎ แก้ไข</button></td></tr>`).join('')}</tbody></table></div>
+      <div class="acts"><button id="rnAdd">+ เพิ่มรอบใหม่</button><span class="sp"></span><button class="ghost" id="rnX">ปิด</button></div></div>`;
+    m.querySelector('#rnX').onclick = () => m.remove();
+    m.querySelector('#rnAdd').onclick = () => form(null);
+    m.querySelectorAll('button[data-i]').forEach(b => b.onclick = () => form(D.rounds[+b.dataset.i]));
+  };
+  const form = r => {
+    const add = !r, progs = D.programs;
+    m.innerHTML = `<div class="box" role="dialog" aria-modal="true" style="width:min(560px,96vw)"><h3 style="margin:0">${add ? 'เพิ่มรอบอบรมใหม่' : 'แก้ไขรอบ ' + esc(r.code)}</h3>
+      <div class="grid2"><div><label>หลักสูตร</label><select id="rnP" ${add ? '' : 'disabled'}>${progs.map(p => `<option ${r && r.program === p ? 'selected' : ''}>${esc(p)}</option>`).join('')}</select></div>
+      <div><label>รหัสรอบ (สั้น ๆ เช่น ขก6)</label><input id="rnC" value="${esc(r ? r.code : '')}" ${add ? '' : 'disabled'}></div></div>
+      <label>ชื่อรอบ (ที่ผู้สมัครเห็น)</label><input id="rnT" value="${esc(r ? r.title : '')}" placeholder="เช่น ขอนแก่น รอบที่ 6 (อำเภอ: ...)">
+      <label>ข้อความตัวเลือกใน Google Form <span class="small muted">(คัดลอกมาวาง ใช้จับคู่ผู้สมัครจากฟอร์ม · หลายแบบคั่นด้วย |)</span></label><input id="rnF" value="${esc(r ? r.text : '')}" placeholder="เว้นว่าง = ใช้ชื่อรอบ">
+      <label>วันอบรม <span class="small muted">(หนึ่งวันต่อบรรทัด เช่น 19 ธ.ค. 69)</span></label><textarea id="rnD" rows="3" style="width:100%;box-sizing:border-box">${esc(r ? r.days.join('\n') : '')}</textarea>
+      <div class="grid2"><div><label>เป้าหมาย (คน)</label><input id="rnG" inputmode="numeric" value="${r && r.target ? r.target : ''}"></div>
+      <div><label>&nbsp;</label><label class="small" style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="rnL" style="width:auto" ${!r || r.lineOpen ? 'checked' : ''}> เปิดรับสมัครทาง LINE</label>
+      ${add ? '' : `<label class="small" style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="rnA" style="width:auto" ${r.active ? 'checked' : ''}> ใช้งานรอบนี้</label>`}</div></div>
+      <div id="rnE" class="small" style="color:#c92a2a;min-height:1.2em"></div>
+      <div class="acts"><button class="ghost" id="rnB">← กลับ</button><span class="sp"></span><button id="rnS">บันทึก</button></div></div>`;
+    m.querySelector('#rnB').onclick = list;
+    m.querySelector('#rnS').onclick = async () => {
+      const o = { isNew: add, code: add ? m.querySelector('#rnC').value.trim() : r.code, program: add ? m.querySelector('#rnP').value : r.program,
+        title: m.querySelector('#rnT').value.trim(), text: m.querySelector('#rnF').value.trim(), target: m.querySelector('#rnG').value.trim(),
+        days: m.querySelector('#rnD').value.split(/\n|\|/).map(x => x.trim()).filter(Boolean), lineOpen: m.querySelector('#rnL').checked };
+      if (!add) o.active = m.querySelector('#rnA').checked;
+      if (!o.code || !o.title) { m.querySelector('#rnE').textContent = 'กรุณากรอกรหัสรอบและชื่อรอบ'; return; }
+      const b = m.querySelector('#rnS'); b.disabled = true; b.textContent = 'กำลังบันทึก…';
+      try { D = await call('api_roundSave', o); toast(add ? 'เพิ่มรอบ ' + o.code + ' แล้ว' : 'บันทึกแล้ว'); refreshInit(); list(); }
+      catch (e) { m.querySelector('#rnE').textContent = e.message || String(e); b.disabled = false; b.textContent = 'บันทึก'; }
+    };
+  };
+  list();
+}
+function refreshInit() {
+  call('api_init').then(init => { try { localStorage.setItem('boi_init', JSON.stringify({ who: S.auth.who, init })); } catch (e) {} applyInit(init); S.dashAt = 0; if (typeof loadDash === 'function') loadDash(true); }).catch(() => {});
+}
+$('#dashRounds').onclick = showRounds;
 $('#pAdd').onclick = () => rosterModal(null);
 $('#pX1').onclick = () => exportRoster(false);
 $('#pXall').onclick = () => exportRoster(true);
