@@ -180,6 +180,7 @@ button.danger{background:#fff;color:#b3261e;border:1px solid #e3b3ae}
 
 #rnd table{width:100%;border-collapse:collapse;font-size:14px}#rnd th,#rnd td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left}
 #rnd .off td{color:var(--muted)}#rmod .grid2{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
+.ptype{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:6px 0 10px}.ptype .pt{text-align:left;padding:10px 12px;border:1.5px solid var(--line);background:#fff;border-radius:10px;font-size:15px;min-height:44px}.ptype .pt.on{border-color:var(--green);background:var(--green2);font-weight:700}.ptype .pt .kbd{opacity:.6}
 </style>
 
 </head>
@@ -534,8 +535,9 @@ function renderPanel(x) {
       แนบในช่อง: <b>${esc(x.slot || '-')}</b> · ${esc(x.source || '')}<br>ส่งเมื่อ ${esc(x.sent || '-')}
       ${x.reviewer ? '<br>ตรวจล่าสุดโดย ' + esc(x.reviewer) : ''}</div>
     ${x.byOther ? `<div class="crit" style="background:#fff3cd;border-color:#e0b000">⚠️ ${esc(x.reviewer)} เพิ่งบันทึกรายการนี้เป็น <b>${esc(x.result)}</b> ถ้าบันทึกอีก ระบบจะถามยืนยันก่อนทับ</div>` : ''}
-    <label class="small" for="pType">ประเภทเอกสาร (แก้ได้ถ้าแนบผิดช่อง)</label>
-    <select id="pType">${typeOpts.map(t => `<option ${t === x.type ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>
+    <div class="small" id="ptLbl" style="margin-top:6px">เอกสารนี้คือ <span class="muted">(เลือกให้ตรงกับไฟล์ ถ้าผู้สมัครแนบผิดช่อง)</span></div>
+    <div class="ptype" role="radiogroup" aria-labelledby="ptLbl">${typeOrder().map((t, i) => `<button type="button" role="radio" aria-checked="${t === x.type}" class="pt${t === x.type ? ' on' : ''}" data-t="${esc(t)}"><span class="kbd">${i + 4}</span> ${i + 1}. ${esc(typeLabel(t))}</button>`).join('')}</div>
+    <select id="pType" class="hide" aria-hidden="true" tabindex="-1">${typeOpts.map(t => `<option ${t === x.type ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>
     ${tk && prog.criteria && prog.criteria[tk] ? `<div class="crit">${esc(prog.criteria[tk])}</div>` : ''}
     ${reasons.length ? `<div class="small" id="chipsLbl">เหตุผลที่ไม่ผ่าน (กดเลือกได้หลายข้อ)</div>
     <div class="chips" role="group" aria-labelledby="chipsLbl">${reasons.map(c => `<button type="button" class="chip" aria-pressed="false" data-c="${esc(c)}">${esc(c)}</button>`).join('')}</div>` : ''}
@@ -549,19 +551,23 @@ function renderPanel(x) {
     </div>
     ${others.length ? `<div class="others"><div class="small muted" style="margin-top:6px">ไฟล์อื่นของคนนี้ในรายการ</div>${others.map(([y, i]) =>
       `<a data-i="${i}" href="#">${esc(y.type)} · ${esc(y.result)}</a>`).join('')}</div>` : ''}
-    <div class="small muted hint">ทางลัดแป้นพิมพ์: <b>1</b> ผ่าน · <b>2</b> ไม่ผ่าน · <b>3</b> รอตรวจ · <b>↓/J</b> ถัดไป · <b>↑/K</b> ก่อนหน้า · <b>R</b> หมุน · <b>+/−</b> ซูม · <b>0</b> พอดีจอ · <b>O</b> เปิดแท็บใหม่ · <b>P</b> ดูภาพรวมคนนี้</div>`;
+    <div class="small muted hint">ทางลัดแป้นพิมพ์: <b>1</b> ผ่าน · <b>2</b> ไม่ผ่าน · <b>3</b> รอตรวจ · <b>4–7</b> เลือกประเภทเอกสาร · <b>↓/J</b> ถัดไป · <b>↑/K</b> ก่อนหน้า · <b>R</b> หมุน · <b>+/−</b> ซูม · <b>0</b> พอดีจอ · <b>O</b> เปิดแท็บใหม่ · <b>P</b> ดูภาพรวมคนนี้</div>`;
   $('#panel').querySelectorAll('.chip').forEach(ch => ch.onclick = () => {
     const c = ch.dataset.c; S.chips.has(c) ? S.chips.delete(c) : S.chips.add(c); ch.classList.toggle('on'); ch.setAttribute('aria-pressed', S.chips.has(c) ? 'true' : 'false');
     const box = $('#panel .chips'); if (box) box.classList.remove('need');
   });
   $('#panel').querySelectorAll('.others a').forEach(a => a.onclick = e => { e.preventDefault(); pick(+a.dataset.i); });
   $('#pType').onchange = () => { x.type = $('#pType').value; renderPanel(x); };
+  $('#panel').querySelectorAll('.pt').forEach(bt => bt.onclick = () => setType(bt.dataset.t));
   $('#pOpen').onclick = () => openPerson(x.key || (x.code + '|' + x.name));
   $('#bPass').onclick = () => save('ผ่าน');
   $('#bFail').onclick = () => save('ไม่ผ่าน');
   $('#bWait').onclick = () => save('รอตรวจ');
   $('#bSkip').onclick = () => pick(S.cur + 1);
 }
+function typeOrder() { const T = S.init.types; return [T.edu, T.id, T.ewe].filter(Boolean).concat(Object.values(T).filter(t => [T.edu, T.id, T.ewe].indexOf(t) < 0), [S.init.notdoc]); }
+function typeLabel(t) { return t === S.init.types.id ? 'สำเนาบัตรประชาชน' : t; }
+function setType(t) { const x = S.queue[S.cur]; if (!x || x.type === t) return; x.type = t; S.chips = new Set(); renderPanel(x); toast('เปลี่ยนประเภทเป็น ' + typeLabel(t) + ' แล้ว กดผ่าน/ไม่ผ่านเพื่อบันทึก'); }
 function save(result) {
   const x = S.queue[S.cur]; if (!x) return;
   const type = $('#pType').value, typed = $('#pNote').value.trim();
@@ -641,6 +647,7 @@ document.addEventListener('keydown', e => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (['INPUT', 'TEXTAREA', 'SELECT'].indexOf(document.activeElement.tagName) >= 0) return;
   const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+  if (k >= '4' && k <= '9' && S.queue[S.cur]) { const t = typeOrder()[+k - 4]; if (t) { setType(t); e.preventDefault(); return; } }
   if (k === '1') save('ผ่าน');
   else if (k === '2') save('ไม่ผ่าน');
   else if (k === '3') save('รอตรวจ');
