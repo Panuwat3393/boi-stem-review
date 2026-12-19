@@ -548,6 +548,7 @@ function renderPanel(x) {
       <button class="fail" id="bFail">✗ ไม่ผ่าน <span class="kbd">[2]</span></button>
       <button class="wait" id="bWait">รอตรวจ <span class="kbd">[3]</span></button>
       <button id="bSkip">ข้าม → <span class="kbd">[↓]</span></button>
+      <button class="ghost" id="bRm" title="นำไฟล์นี้ออก (เช่น อัปโหลดผิด)" style="color:#c92a2a">🗑 นำไฟล์ออก</button>
     </div>
     ${others.length ? `<div class="others"><div class="small muted" style="margin-top:6px">ไฟล์อื่นของคนนี้ในรายการ</div>${others.map(([y, i]) =>
       `<a data-i="${i}" href="#">${esc(y.type)} · ${esc(y.result)}</a>`).join('')}</div>` : ''}
@@ -564,10 +565,18 @@ function renderPanel(x) {
   $('#bFail').onclick = () => save('ไม่ผ่าน');
   $('#bWait').onclick = () => save('รอตรวจ');
   $('#bSkip').onclick = () => pick(S.cur + 1);
+  $('#bRm').onclick = () => removeFile(x, x.code, () => { const i = S.cur; S.queue.splice(i, 1); renderQueue(); if (S.queue.length) pick(Math.min(i, S.queue.length - 1)); else $('#panel').innerHTML = '<div class="muted">ไม่มีไฟล์ในคิว</div>'; });
 }
 function typeOrder() { const T = S.init.types; return [T.edu, T.id, T.ewe].filter(Boolean).concat(Object.values(T).filter(t => [T.edu, T.id, T.ewe].indexOf(t) < 0), [S.init.notdoc]); }
 function typeLabel(t) { return t === S.init.types.id ? 'สำเนาบัตรประชาชน' : t; }
 function setType(t) { const x = S.queue[S.cur]; if (!x || x.type === t) return; x.type = t; S.chips = new Set(); renderPanel(x); toast('เปลี่ยนประเภทเป็น ' + typeLabel(t) + ' แล้ว กดผ่าน/ไม่ผ่านเพื่อบันทึก'); }
+
+async function removeFile(f, code, after) {
+  const why = prompt('นำไฟล์นี้ออกจากระบบ?\n' + (f.fileName || f.type || '') + '\n\nไฟล์จะถูกย้ายไปถังขยะของ Drive (กู้คืนได้ 30 วัน) และไม่ถูกนำกลับเข้ามาอีก\nพิมพ์เหตุผล (ไม่บังคับ) แล้วกด OK เพื่อยืนยัน', 'อัปโหลดผิด');
+  if (why === null) return false;
+  try { await call('api_removeFile', f.srcId, code, why); toast('นำไฟล์ออกแล้ว'); S.dashAt = 0; if (after) after(); return true; }
+  catch (e) { toast('นำออกไม่สำเร็จ: ' + errMsg(e), true); return false; }
+}
 function save(result) {
   const x = S.queue[S.cur]; if (!x) return;
   const type = $('#pType').value, typed = $('#pNote').value.trim();
@@ -848,6 +857,7 @@ function renderPerson(p, stale) {
   const fileRow = (f, i) => `<div class="fr"><span class="badge b-${esc(f.result)}">${esc(f.result)}</span>
       <span class="grow">${esc(f.fileName || f.type)}<br><span class="small muted">ส่ง ${esc(f.sent || '-')} · ${esc(f.source || '')}${f.slot && f.slot !== f.type ? ' · แนบในช่อง ' + esc(f.slot) : ''}${f.reviewer ? ' · ตรวจโดย ' + esc(f.reviewer) : ''}${f.note ? ' · ' + esc(f.note) : ''}</span></span>
       <button class="ghost pvsee" data-i="${i}" aria-expanded="false">ดูไฟล์</button><a class="small" target="_blank" rel="noopener" href="${'https:/' + '/drive.google.com/file/d/' + esc(f.copyId || f.srcId) + '/view'}">เปิดใน Drive ↗</a>
+      <button class="ghost pvrm" data-i="${i}" title="นำไฟล์นี้ออก (เช่น อัปโหลดผิด)" style="color:#c92a2a">🗑 นำออก</button>
       <div class="pvimg" id="pvimg${i}" style="flex-basis:100%"></div></div>`;
   const all = p.files; const idOf = f => all.indexOf(f);
   const cards = p.req.map(k => {
@@ -876,6 +886,7 @@ function renderPerson(p, stale) {
     box.innerHTML = r.data ? `<img alt="${esc(f.type)}" src="data:${r.mime};base64,${r.data}">` : `<iframe title="ตัวอย่างไฟล์" src="${'https:/' + '/drive.google.com/file/d/' + esc(f.copyId || f.srcId) + '/preview'}" style="width:100%;height:70vh;border:0"></iframe>`;
   });
   $('#pvBody').querySelectorAll('.pvup').forEach(b => b.onclick = () => staffUpload(p, b.dataset.k));
+  $('#pvBody').querySelectorAll('.pvrm').forEach(b => b.onclick = () => removeFile(all[+b.dataset.i], p.code, () => { S.queue = S.queue.filter(y => y.srcId !== all[+b.dataset.i].srcId); if (typeof renderQueue === 'function') renderQueue(); openPerson(p.key); }));
   $('#pvRev').onclick = () => { closePerson(); reviewWith(p.code, 'ทั้งหมด', p.name); };
 }
 $('#pvClose').onclick = closePerson;
