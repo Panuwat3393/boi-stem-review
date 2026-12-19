@@ -302,6 +302,8 @@ button.danger{background:#fff;color:#b3261e;border:1px solid #e3b3ae}
 const S = { init: null, queue: [], cur: -1, zoom: 1, rot: 0, cache: {}, cacheIds: [], people: [], chips: new Set(), pc: {}, pvc: {}, drafts: {}, done: 0, tab: 'dash' };
 const $ = s => document.querySelector(s);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+function lsPut(k, v) { try { localStorage.setItem(k, JSON.stringify({ who: S.auth.who, at: Date.now(), v })); } catch (e) { try { Object.keys(localStorage).filter(x => /^boi_(pc|q)_/.test(x)).forEach(x => localStorage.removeItem(x)); } catch (e2) {} } }
+function lsGet(k) { try { const o = JSON.parse(localStorage.getItem(k) || 'null'); return o && o.who === S.auth.who && Date.now() - o.at < 3 * 86400000 ? o.v : null; } catch (e) { return null; } }
 const LS = { get: k => { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} } };
 S.auth = { k: LS.get('boi_k'), who: LS.get('boi_who') };
 function call(fn, ...args) {
@@ -376,10 +378,11 @@ function loadDash(force) {
   const ovP = call('api_overview').catch(() => null);
   S.dashP = call('api_dashboard').then(async data => {
     S.dash = data; S.dashAt = Date.now();
+    lsPut('boi_dash', { dash: data, ov: await ovP });
     if (S.initP) await S.initP;
     if (!S.init) return;
     renderDash(data);
-    const o = await ovP; if (o) loadOverview(data, o);
+    const o = await ovP; if (o) { S.ov = o; loadOverview(data, o); }
   }).catch(e => { if (!S.dash) errBox($('#dashCards'), 'โหลดภาพรวมไม่สำเร็จ: ' + errMsg(e), () => loadDash(true)); })
     .finally(() => { S.dashP = null; setUpd('#dashUpd', false, S.dashAt); });
   return S.dashP;
@@ -441,6 +444,8 @@ async function loadQueue() {
   const seq = S.qSeq = (S.qSeq || 0) + 1;
   S.qBusy = true;
   $('#qCount').innerHTML = '<span class="spin sm"></span> กำลังโหลดรายการ…';
+  const qkey = 'boi_q_' + JSON.stringify([f.code, f.type, f.status, f.q, f.showDone]);
+  if (!S.queue.length) { const lq = lsGet(qkey); if (lq && lq.items && lq.items.length) { S.queue = lq.items; S.hidden = lq.hidden || 0; S.total = lq.total || lq.items.length; S.queue.forEach(x => x.seen = { result: x.result, reviewer: x.reviewer || '' }); S.cur = -1; renderQueue(); pick(0); $('#qCount').innerHTML = '<span class="spin sm"></span> กำลังอัปเดตรายการ…'; } }
   if (S.queue.length) $('#qList').classList.add('stale');
   else $('#qList').innerHTML = Array.from({ length: 6 }, () => `<li class="sk" aria-hidden="true">${skel(2)}</li>`).join('');
   let res;
@@ -455,10 +460,13 @@ async function loadQueue() {
   if (seq !== S.qSeq) return;
   S.qBusy = false;
   $('#qList').classList.remove('stale');
+  if (!Array.isArray(res)) lsPut(qkey, res);
+  const keepId = S.queue[S.cur] && S.queue[S.cur].srcId;
   S.queue = Array.isArray(res) ? res : res.items; S.hidden = Array.isArray(res) ? 0 : res.hidden; S.total = Array.isArray(res) ? S.queue.length : res.total;
   S.queue.forEach(x => x.seen = { result: x.result, reviewer: x.reviewer || '' });
   S.cur = -1; renderQueue();
-  if (S.queue.length) pick(0); else queueEmpty();
+  const ki = keepId ? S.queue.findIndex(x => x.srcId === keepId) : -1;
+  if (S.queue.length) pick(ki >= 0 ? ki : 0); else queueEmpty();
 }
 function queueEmpty() {
   const st = $('#fStatus').value, anyF = $('#fRound').value || $('#fType').value || $('#fQ').value;
@@ -477,6 +485,26 @@ function renderQueue() {
   $('#qList').querySelectorAll('li').forEach(li => li.onclick = () => pick(+li.dataset.i));
 }
 function fileId(x) { return x.copyId || x.srcId; }
+function thumbUrl(id) { return 'https:/' + '/drive.google.com/thumbnail?sz=w1800&id=' + encodeURIComponent(id); }
+function directImg(id) {
+  if (S.noDirect) return Promise.resolve(null);
+  S.dImg = S.dImg || {};
+  if (!S.dImg[id]) S.dImg[id] = new Promise(ok => {
+    const im = new Image(); let done = false;
+    const fin = v => { if (!done) { done = true; clearTimeout(t); ok(v); } };
+    const t = setTimeout(() => fin(null), 6000);
+    im.onload = () => fin(im.naturalWidth > 40 ? im.src : null);
+    im.onerror = () => { S.dFail = (S.dFail || 0) + 1; if (S.dFail >= 3 && !S.dOk) S.noDirect = true; fin(null); };
+    im.referrerPolicy = 'no-referrer'; im.src = thumbUrl(id);
+  }).then(u => { if (u) S.dOk = true; else delete S.dImg[id]; return u; });
+  return S.dImg[id];
+}
+async function fastPreview(id) {
+  const u = await directImg(id);
+  if (u) return { url: u };
+  return fetchPreview(id);
+}
+
 function fetchPreview(id) {
   if (!S.cache[id]) {
     S.cache[id] = call('api_preview', id).catch(() => ({ data: '' }));
@@ -495,10 +523,13 @@ async function pick(i) {
   $('#vName').textContent = x.fileName || '';
   $('#stage').innerHTML = '<div class="state"><div class="spin"></div><div class="small" style="margin-top:8px">กำลังโหลดภาพเอกสาร…</div></div>';
   renderPanel(x);
-  [1, 2].forEach(d => { const nx = S.queue[i + d]; if (nx) fetchPreview(fileId(nx)); });
-  const p = await fetchPreview(id);
+  [1, 2, 3, 4].forEach(d => { const nx = S.queue[i + d]; if (nx) (S.noDirect ? fetchPreview : directImg)(fileId(nx)); });
+  const p = await fastPreview(id);
   if (S.cur !== i || S.queue[i] !== x) return;
-  if (p.data) {
+  if (p.url) {
+    $('#stage').innerHTML = `<img id="img" referrerpolicy="no-referrer" alt="ภาพเอกสาร ${esc(x.type)} ของ ${esc(x.name)}" src="${esc(p.url)}">` + (/\.pdf$/i.test(x.fileName || '') ? '<div class="small muted pdfnote">PDF: แสดงหน้าแรก กด "เปิดในแท็บใหม่" เพื่อดูทุกหน้า</div>' : '');
+    fitImg();
+  } else if (p.data) {
     $('#stage').innerHTML = `<img id="img" alt="ภาพเอกสาร ${esc(x.type)} ของ ${esc(x.name)}" src="data:${p.mime};base64,${p.data}">` + (p.pages ? '<div class="small muted pdfnote">PDF: แสดงหน้าแรก กด "เปิดในแท็บใหม่" เพื่อดูทุกหน้า</div>' : '');
     fitImg();
   } else {
@@ -678,6 +709,7 @@ async function loadPeople(force) {
   const code = $('#pRound').value;
   if (!code) { $('#pState').innerHTML = '<div class="state">ยังไม่มีรอบอบรม เพิ่มรอบได้ที่ชีต แท็บ รอบอบรม</div>'; $('#pTable').innerHTML = ''; return; }
   if (!$('#pItem').dataset.code || $('#pItem').dataset.code !== code) { opts($('#pItem'), peopleItems(code)); $('#pItem').dataset.code = code; }
+  if (!S.pc[code]) { const lc = lsGet('boi_pc_' + code); if (lc) S.pc[code] = { list: lc, at: 0 }; }
   const c = S.pc[code];
   if (S.wdCode !== code) { S.withdrawn = []; S.wdCode = null; updWd(); }
   $('#pState').innerHTML = '';
@@ -689,6 +721,7 @@ async function loadPeople(force) {
   try {
     const list = await call('api_people', code);
     S.pc[code] = { list, at: Date.now() };
+    lsPut('boi_pc_' + code, list);
     if ($('#pRound').value === code) { S.people = list; renderPeople(); }
     loadWithdrawn(code).catch(() => {});
   } catch (e) {
@@ -1344,16 +1377,24 @@ async function start() {
   const cached = initCache();
   if (cached) applyInit(cached);
   else $('#dashCards').innerHTML = cardSkel(2);
-  S.initP = call('api_init').then(init => {
-    LS.set('boi_init', JSON.stringify({ who: S.auth.who, init }));
-    applyInit(init);
-    return init;
+  const ld = lsGet('boi_dash');
+  if (ld && ld.dash && !S.dash) { S.dash = ld.dash; S.ov = ld.ov; }
+  const bootP = call('api_boot');
+  S.initP = bootP.then(b => {
+    LS.set('boi_init', JSON.stringify({ who: S.auth.who, init: b.init }));
+    applyInit(b.init);
+    return b.init;
   });
+  S.dashP = bootP.then(b => {
+    if (!b.dash) return;
+    S.dash = b.dash; S.dashAt = Date.now(); if (b.ov) S.ov = b.ov;
+    lsPut('boi_dash', { dash: b.dash, ov: b.ov });
+    if (S.tab === 'dash') { renderDash(b.dash); if (b.ov) loadOverview(b.dash, b.ov); }
+  }).catch(() => {}).finally(() => { S.dashP = null; setUpd('#dashUpd', false, S.dashAt); });
   S.initP.catch(e => {
     if (!cached && $('#login').classList.contains('hide')) errBox($('#dashCards'), 'เข้าสู่ระบบไม่สำเร็จ: ' + errMsg(e), start);
   });
   showTab(S.tab);
-  if (!cached) loadDash();
   let init; try { init = await S.initP; } catch (e) { return; }
   if (!cached) showTab(S.tab);
   refreshInboxCount();
