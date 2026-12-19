@@ -1379,7 +1379,7 @@ async function start() {
   else $('#dashCards').innerHTML = cardSkel(2);
   const ld = lsGet('boi_dash');
   if (ld && ld.dash && !S.dash) { S.dash = ld.dash; S.ov = ld.ov; }
-  const bootP = call('api_boot');
+  const bootP = Promise.all([call('api_init'), call('api_dashboard').catch(() => null), call('api_overview').catch(() => null)]).then(([init, dash, ov]) => ({ init, dash, ov }));
   S.initP = bootP.then(b => {
     LS.set('boi_init', JSON.stringify({ who: S.auth.who, init: b.init }));
     applyInit(b.init);
