@@ -247,6 +247,7 @@ button.danger{background:#fff;color:#b3261e;border:1px solid #e3b3ae}
       <input id="pQ" type="search" placeholder="ค้นหาชื่อ / เบอร์" aria-label="ค้นหาชื่อหรือเบอร์">
       <span id="pCount" class="muted"></span>
       <button id="pAdd">+ เพิ่มรายชื่อ</button>
+      <button class="ghost" id="pLive" title="เปิด Google Sheet ที่ระบบอัปเดตให้อัตโนมัติ แยกแท็บตามรอบ">📊 เปิด Google Sheet</button>
       <button class="ghost" id="pX1" title="ดาวน์โหลดรายชื่อรอบที่เลือกเป็น Excel">⬇ Excel รอบนี้</button>
       <button class="ghost" id="pXall" title="ดาวน์โหลดรายชื่อทุกรอบ แยกแท็บตามรอบ พร้อมแท็บสรุป">⬇ Excel ทุกรอบ</button>
       <button class="ghost" id="pWd" style="display:none"></button>
@@ -308,11 +309,24 @@ function lsPut(k, v) { try { localStorage.setItem(k, JSON.stringify({ who: S.aut
 function lsGet(k) { try { const o = JSON.parse(localStorage.getItem(k) || 'null'); return o && o.who === S.auth.who && Date.now() - o.at < 3 * 86400000 ? o.v : null; } catch (e) { return null; } }
 const LS = { get: k => { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} } };
 S.auth = { k: LS.get('boi_k'), who: LS.get('boi_who') };
-function call(fn, ...args) {
+const WRITES = /^api_(saveReview|setAtt|setPrefix|rosterSave|rosterRestore|roundSave|removeFile|importFile|dupDecide|autoMerge|conflictResolve|sync|flush)$/;
+function call(fn, ...args) { const r = call_(fn, ...args); if (WRITES.test(fn)) r.then(liveSoon, () => {}); return r; }
+function liveSoon() { clearTimeout(S.lvT); S.lvT = setTimeout(liveNow, 3000); }
+function liveNow() {
+  if (S.lvP) { S.lvAgain = true; return S.lvP; }
+  return S.lvP = call_('api_live').then(r => { if (r && r.info && S.init) S.init.live = r.info; return r; }).catch(() => null).finally(() => { S.lvP = null; if (S.lvAgain) { S.lvAgain = false; liveSoon(); } });
+}
+function openLive() {
+  const go = i => { const g = i.gids[$('#pRound').value]; return i.url.replace(/\/edit.*$/, '') + '/edit' + (g === undefined ? '' : '#gid=' + g); };
+  if (S.init && S.init.live) { window.open(go(S.init.live), '_blank', 'noopener'); return; }
+  const w = window.open('', '_blank'); toast('กำลังเปิด Google Sheet…');
+  liveNow().then(r => { if (r && r.info) { if (w) w.location = go(r.info); } else { if (w) w.close(); toast('เปิด Google Sheet ไม่สำเร็จ ลองใหม่อีกครั้ง', true); } });
+}
+function call_(fn, ...args) {
   const fail = (e, bad) => {
     const m = e && e.message ? e.message : String(e);
     if (m.indexOf('AUTH:') >= 0) { showLogin(m.replace(/^.*AUTH:\s*/, '')); }
-    else if (fn !== 'api_statuses') toast(m, true);
+    else if (fn !== 'api_statuses' && fn !== 'api_live') toast(m, true);
     bad(e);
   };
   if (window.BOI_API) return new Promise((ok, bad) => fetch(window.BOI_API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ fn, args: [S.auth, ...args] }) })
@@ -1299,6 +1313,7 @@ function refreshInit() {
 }
 $('#dashRounds').onclick = showRounds;
 $('#pAdd').onclick = () => rosterModal(null);
+$('#pLive').onclick = openLive;
 $('#pX1').onclick = () => exportRoster(false);
 $('#pXall').onclick = () => exportRoster(true);
 $('#pWd').onclick = showWithdrawn;
