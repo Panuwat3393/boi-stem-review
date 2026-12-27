@@ -244,6 +244,7 @@ button.danger{background:#fff;color:#b3261e;border:1px solid #e3b3ae}
     <div class="pbar">
       <select id="pRound" aria-label="รอบอบรม"></select>
       <select id="pItem" aria-label="รายการที่เช็ก"></select>
+      <button class="ghost" id="pDays" title="ตั้งวันอบรมของรอบนี้">⚙ ตั้งวันอบรม</button>
       <input id="pQ" type="search" placeholder="ค้นหาชื่อ / เบอร์" aria-label="ค้นหาชื่อหรือเบอร์">
       <span id="pCount" class="muted"></span>
       <button id="pAdd">+ เพิ่มรายชื่อ</button>
@@ -726,7 +727,9 @@ function peopleItems(code) {
 async function loadPeople(force) {
   const code = $('#pRound').value;
   if (!code) { $('#pState').innerHTML = '<div class="state">ยังไม่มีรอบอบรม เพิ่มรอบได้ที่ชีต แท็บ รอบอบรม</div>'; $('#pTable').innerHTML = ''; return; }
-  if (!$('#pItem').dataset.code || $('#pItem').dataset.code !== code) { opts($('#pItem'), peopleItems(code)); $('#pItem').dataset.code = code; }
+  const ik = code + '|' + peopleItems(code).map(x => x[0]).join('|');
+  if ($('#pItem').dataset.code !== ik) { const L = peopleItems(code), same = $('#pItem').dataset.round === code, v = $('#pItem').value; opts($('#pItem'), L, same && v !== S.init.receipt && L.some(x => x[0] === v) ? v : L[0][0]); $('#pItem').dataset.round = code; $('#pItem').dataset.code = ik; }
+  daysHint();
   if (!S.pc[code]) { const lc = lsGet('boi_pc_' + code); if (lc) S.pc[code] = { list: lc, at: 0 }; }
   const c = S.pc[code];
   if (S.wdCode !== code) { S.withdrawn = []; S.wdCode = null; updWd(); }
@@ -1266,7 +1269,7 @@ function showConflicts() {
   draw(); document.body.appendChild(m);
 }
 
-async function showRounds() {
+async function showRounds(code) {
   const m = document.createElement('div'); m.id = 'rmod';
   m.innerHTML = '<div class="box" style="width:min(820px,96vw)"><div class="muted">กำลังโหลด…</div></div>'; document.body.appendChild(m);
   let D; try { D = await call('api_roundList'); } catch (e) { m.remove(); return; }
@@ -1306,12 +1309,19 @@ async function showRounds() {
       catch (e) { m.querySelector('#rnE').textContent = e.message || String(e); b.disabled = false; b.textContent = 'บันทึก'; }
     };
   };
-  list();
+  const one = typeof code === 'string' && D.rounds.find(r => r.code === code);
+  if (one) { form(one); m.querySelector('#rnD').focus(); } else list();
+}
+function daysHint() {
+  const r = S.init && S.init.rounds.find(x => x.code === $('#pRound').value), no = !!r && !r.days.length, b = $('#pDays');
+  b.textContent = no ? '⚠ รอบนี้ยังไม่ได้ตั้งวันอบรม — กดเพื่อตั้ง' : '⚙ ตั้งวันอบรม';
+  b.style.cssText = no ? 'background:#fff3cd;border-color:#e0b000;color:#7a5b00;font-weight:700' : '';
 }
 function refreshInit() {
-  call('api_init').then(init => { try { localStorage.setItem('boi_init', JSON.stringify({ who: S.auth.who, init })); } catch (e) {} applyInit(init); S.dashAt = 0; if (typeof loadDash === 'function') loadDash(true); }).catch(() => {});
+  call('api_init').then(init => { try { localStorage.setItem('boi_init', JSON.stringify({ who: S.auth.who, init })); } catch (e) {} applyInit(init); $('#pItem').dataset.code = ''; if (S.tab === 'people') loadPeople(true); S.dashAt = 0; if (typeof loadDash === 'function') loadDash(true); }).catch(() => {});
 }
-$('#dashRounds').onclick = showRounds;
+$('#dashRounds').onclick = () => showRounds();
+$('#pDays').onclick = () => showRounds($('#pRound').value);
 $('#pAdd').onclick = () => rosterModal(null);
 $('#pLive').onclick = openLive;
 $('#pX1').onclick = () => exportRoster(false);
