@@ -636,6 +636,8 @@ function save(result) {
     const box = $('#panel .chips'); if (box) { box.classList.add('need'); box.scrollIntoView({ block: 'center', behavior: 'smooth' }); } else $('#pNote').focus();
     return;
   }
+  let hid = [];
+  const unhide = () => { if (!hid.length) return; const cur = S.queue[S.cur]; hid.forEach(y => { if (S.queue.indexOf(y) < 0) S.queue.push(y); }); S.hidden = Math.max(0, (S.hidden || 0) - hid.length); hid = []; S.cur = cur ? S.queue.indexOf(cur) : -1; };
   const i = S.cur, prev = { result: x.result, reviewer: x.reviewer, note: x.note, type: x.type };
   const done = r => {
     if (r && r.conflict) {
@@ -643,7 +645,7 @@ function save(result) {
       if (confirm(`${x.name}: ${c.reviewer} บันทึกรายการนี้ไปแล้วเป็น "${c.result}"${c.note ? ' (' + c.note + ')' : ''}${c.at ? ' เมื่อ ' + c.at : ''}\n\nต้องการบันทึกทับเป็น "${result}" หรือไม่`))
         return call('api_saveReview', x.srcId, x.code, type, result, note, 'force').then(done).catch(fail);
       Object.assign(x, { result: c.result, reviewer: c.reviewer, note: c.note, type: c.type, seen: { result: c.result, reviewer: c.reviewer } });
-      S.done = Math.max(0, S.done - 1);
+      S.done = Math.max(0, S.done - 1); if (c.result !== 'ผ่าน') unhide();
       renderQueue(); toast(x.name + ': คงผลของ ' + c.reviewer + ' ไว้'); return;
     }
     x.seen = { result, reviewer: S.init.user };
@@ -651,7 +653,7 @@ function save(result) {
   };
   const fail = () => {
     Object.assign(x, prev);
-    S.done = Math.max(0, S.done - 1);
+    S.done = Math.max(0, S.done - 1); unhide();
     if (S.queue.indexOf(x) < 0) { const cur = S.queue[S.cur]; S.queue.splice(Math.min(i, S.queue.length), 0, x); S.cur = cur ? S.queue.indexOf(cur) : -1; }
     renderQueue();
     toast(x.name + ': บันทึกไม่สำเร็จ รายการกลับมาอยู่ในคิวแล้ว กรุณาตรวจใหม่อีกครั้ง', true, { label: 'ไปที่รายการ', fn: () => pick(S.queue.indexOf(x)) });
@@ -662,7 +664,7 @@ function save(result) {
   const filt = $('#fStatus').value;
   if (result === 'ผ่าน' && filt === 'รอตรวจ' && !S.showDone) {
     const same = S.queue.filter((y, j) => j !== i && y.code === x.code && y.name === x.name && y.type === type && y.result === 'รอตรวจ');
-    if (same.length) { S.queue = S.queue.filter(y => same.indexOf(y) < 0); S.hidden = (S.hidden || 0) + same.length; }
+    if (same.length) { hid = same; S.queue = S.queue.filter(y => same.indexOf(y) < 0); S.hidden = (S.hidden || 0) + same.length; }
   }
   const i2 = S.queue.indexOf(x);
   if (filt !== 'ทั้งหมด' && filt !== result) { S.queue.splice(i2, 1); renderQueue(); }
@@ -741,6 +743,7 @@ async function loadPeople(force) {
   S.pLoad = code; setUpd('#pUpd', true);
   try {
     const list = await call('api_people', code);
+    keepPending(list);
     S.pc[code] = { list, at: Date.now() };
     lsPut('boi_pc_' + code, list);
     if ($('#pRound').value === code) { S.people = list; renderPeople(); }
@@ -793,14 +796,30 @@ function renderPeople() {
     const paint = v => { b.classList.toggle('yes', v); b.setAttribute('aria-pressed', v); b.textContent = tgLabel(v, item);
       const tr = b.closest('tr'), nd = tr && tr.querySelector('.nd'); if (nd) nd.textContent = r.days.filter(d => isOn(p.items[d])).length + '/' + r.days.length; peopleCount(); };
     p.items[item] = now; paint(now);
-    call('api_setAtt', code, p.key, p.name, item, now).catch(() => { p.items[item] = !now; if (b.isConnected) paint(!now); else renderPeople(); });
+    putAtt(code, p, item, now).catch(e => { const v = !!e.last, c = S.people.find(x => x.key === p.key) || p; p.items[item] = c.items[item] = v; if (b.isConnected) paint(v); else renderPeople(); });
   });
+}
+function putAtt(code, p, item, now) {
+  const k = p.key + '||' + item; S.aq = S.aq || {};
+  let q = S.aq[k];
+  if (q) { q.want = now; return q.run; }
+  q = S.aq[k] = { want: now, last: !now };
+  q.run = (async () => {
+    try { for (;;) { const v = q.want; await call('api_setAtt', code, p.key, p.name, item, v); q.last = v; if (q.want === v) return v; } }
+    catch (e) { e.last = q.last; throw e; }
+    finally { delete S.aq[k]; }
+  })();
+  return q.run;
+}
+function keepPending(list) {
+  for (const k in S.aq || {}) { const i = k.indexOf('||'), p = list.find(x => x.key === k.slice(0, i)), it = k.slice(i + 2); if (p && it.indexOf(S.init.manual) !== 0) p.items[it] = S.aq[k].want; }
+  return list;
 }
 function setManual(code, p, t, now) {
   const d = p.docs[t], before = { status: d.status, manual: d.manual };
   if (now) { d.prev = d.status; d.status = 'ผ่าน'; d.manual = true; } else { d.status = d.prev || 'ขาด'; d.manual = false; if (!d.prev && S.pc[code]) S.pc[code].at = 0; }
   if ($('#pRound').value === code) renderPeople();
-  return call('api_setAtt', code, p.key, p.name, S.init.manual + t, now).catch(e => { Object.assign(d, before); if ($('#pRound').value === code) renderPeople(); throw e; });
+  return putAtt(code, p, S.init.manual + t, now).catch(e => { Object.assign(d, before); if ($('#pRound').value === code) renderPeople(); throw e; });
 }
 function bindDocs(code) {
   $('#pTable').querySelectorAll('.doc').forEach(b => b.onclick = () => {
@@ -918,7 +937,8 @@ function renderPerson(p, stale) {
     const d = p.docs[k], fs = byType[k] || [];
     return `<div class="dc"><h4>${esc(T[k])} <span class="badge b-${esc(d.status)}">${esc(d.status)}</span>
       ${d.from ? '<span class="small muted">(' + esc(d.from) + ')</span>' : ''}
-      <button class="ghost pvup" data-k="${k}" style="margin-left:auto">⬆ อัปโหลดไฟล์แทนผู้สมัคร</button></h4>
+      <span style="margin-left:auto"></span>${d.status !== 'ผ่าน' || d.manual ? `<button class="ghost pvman" data-k="${k}">${d.manual ? '↩ ยกเลิกรับตัวจริง' : '☑ รับเอกสารตัวจริงแล้ว'}</button>` : ''}
+      <button class="ghost pvup" data-k="${k}">⬆ อัปโหลดไฟล์แทนผู้สมัคร</button></h4>
       ${d.why && d.status !== 'ผ่าน' ? '<div class="small" style="color:#a61b1b">เหตุผล: ' + esc(d.why) + '</div>' : ''}
       ${fs.length ? fs.map(f => fileRow(f, idOf(f))).join('') : '<div class="small muted">ไม่มีไฟล์ในระบบ' + (d.status === 'ผ่าน' ? ' (ผ่านจากการติ๊กในชีตหรือรับตัวจริง)' : ' — ถ้าได้รับเอกสารทางช่องทางอื่น กด ⬆ อัปโหลดไฟล์แทนผู้สมัคร') + '</div>'}</div>`;
   }).join('');
@@ -938,6 +958,11 @@ function renderPerson(p, stale) {
     const r = await fetchPreview(f.copyId || f.srcId);
     if (!box.innerHTML) return;
     box.innerHTML = r.data ? `<img alt="${esc(f.type)}" src="data:${r.mime};base64,${r.data}">` : `<iframe title="ตัวอย่างไฟล์" src="${'https:/' + '/drive.google.com/file/d/' + esc(f.copyId || f.srcId) + '/preview'}" style="width:100%;height:70vh;border:0"></iframe>`;
+  });
+  $('#pvBody').querySelectorAll('.pvman').forEach(b => b.onclick = async () => {
+    const k = b.dataset.k, now = !p.docs[k].manual; b.disabled = true;
+    try { await putAtt(p.code, p, S.init.manual + k, now); toast((now ? 'บันทึกรับ' : 'ยกเลิกรับ') + T[k] + 'ตัวจริงแล้ว: ' + p.name); if (S.pc[p.code]) S.pc[p.code].at = 0; if (S.tab === 'people') loadPeople(true); openPerson(p.key); }
+    catch (e) { b.disabled = false; }
   });
   $('#pvBody').querySelectorAll('.pvup').forEach(b => b.onclick = () => staffUpload(p, b.dataset.k));
   $('#pvBody').querySelectorAll('.pvrm').forEach(b => b.onclick = () => removeFile(all[+b.dataset.i], p.code, () => { S.queue = S.queue.filter(y => y.srcId !== all[+b.dataset.i].srcId); if (typeof renderQueue === 'function') renderQueue(); openPerson(p.key); }));
@@ -1050,7 +1075,9 @@ async function loadOverview(data, o) {
   const row = (label, r, t, cls, code) => `<tr class="${cls || ''}"><td>${code ? `<b>${esc(code)}</b> ` : ''}${esc(label)}</td><td>${t || '<span class="muted">–</span>'}</td><td>${r.n}${t ? ' <span class="small muted">(' + pct(r.n, t) + '%)</span>' : ''}</td>
     <td>${r.complete}</td><td>${r.fullAtt != null ? r.fullAtt : ''}</td><td>${bar(r.n, r.complete, t)}</td><td>${code && o.dupOpen[code] ? `<button type="button" class="flag" onclick="showTab('dups')">⚠ ${o.dupOpen[code]}</button>` : ''}</td></tr>`;
   const prog = Object.keys(progs).filter(k => k !== 'รวมทุกหลักสูตร');
+  const lag = o.lastSync ? Math.floor((Date.now() - o.lastSync) / 36e5) : 0;
   $('#dashOv').innerHTML = `<div class="card ov"><h3>ภาพรวมทุกรอบเทียบเป้าหมาย BOI</h3>
+    ${lag >= 3 ? `<div class="small" id="syncLag" role="alert" style="color:#a61b1b;margin-bottom:6px">⚠ ระบบไม่ได้ดึงข้อมูลจากฟอร์มมา ${lag} ชั่วโมงแล้ว ตัวเลขอาจไม่เป็นปัจจุบัน กด ⟳ ดึงข้อมูลใหม่</div>` : ''}
     <div class="ovk"><div><b>${T || '–'}</b><span>เป้าหมาย (${tgSrc('รวมทุกหลักสูตร')})</span></div>
       <div><b>${all.n}</b><span>ผู้ลงทะเบียน${o.mergedExtra ? ' · ไม่ซ้ำ ' + (all.n - o.mergedExtra) : ''}</span></div>
       <div><b>${all.complete}</b><span>เอกสารครบ${T ? ' · ' + pct(all.complete, T) + '% ของเป้า' : ''}</span></div>
